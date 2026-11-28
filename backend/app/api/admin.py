@@ -7,6 +7,7 @@ from app.models.user import User, UserRole
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.document import Document
 from app.models.ai_records import AIQuery, AIResponse
+from app.models.grievance_lifecycle import ComplaintFeedback, Appeal, AppealStatus
 
 router = APIRouter(prefix="/admin", tags=["Admin Statistics"])
 
@@ -77,6 +78,18 @@ def get_admin_statistics(
 
     denom = total_resp_count if total_resp_count > 0 else 1
 
+    feedback_rows = db.query(ComplaintFeedback).all()
+    total_gf = len(feedback_rows)
+    avg_gf_rating = round(sum(f.rating for f in feedback_rows) / total_gf, 2) if total_gf else 0.0
+    neg_gf_count = sum(1 for f in feedback_rows if f.rating <= 2 or not f.issue_actually_resolved)
+    open_appeals = db.query(Appeal).filter(
+        Appeal.status.in_([
+            AppealStatus.SUBMITTED.value,
+            AppealStatus.UNDER_REVIEW.value,
+            AppealStatus.AWAITING_CITIZEN_RESPONSE.value,
+        ])
+    ).count()
+
     return {
         "summary": {
             "total_users": total_users,
@@ -84,7 +97,8 @@ def get_admin_statistics(
             "pending_complaints": pending_complaints,
             "in_progress_complaints": in_progress_complaints,
             "resolved_complaints": resolved_complaints,
-            "total_documents": total_documents
+            "total_documents": total_documents,
+            "open_appeals": open_appeals,
         },
         "ai_statistics": {
             "total_ai_questions": total_ai_queries,
@@ -93,5 +107,10 @@ def get_admin_statistics(
             "abstain_percentage": round((abstain_count / denom) * 100.0, 1) if total_resp_count > 0 else 0.0,
             "average_confidence": round(avg_conf, 1) if total_resp_count > 0 else 0.0,
             "average_response_time": round(avg_lat, 2) if total_resp_count > 0 else 0.0
-        }
+        },
+        "grievance_satisfaction": {
+            "total_feedback": total_gf,
+            "average_rating": avg_gf_rating,
+            "negative_feedback_count": neg_gf_count,
+        },
     }

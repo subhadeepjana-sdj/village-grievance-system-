@@ -21,8 +21,10 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database.mongodb import mongodb_service
 from app.models.ai_records import AIResponse
+from app.models.audit import AuditEvent
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.feedback import AIFeedback, FeedbackStatus
+from app.models.grievance_lifecycle import SLAPolicy
 from app.models.notification import (
     ALL_NOTIFICATION_CATEGORIES,
     Notification,
@@ -31,6 +33,7 @@ from app.models.notification import (
     NotificationSeverity,
 )
 from app.models.user import User
+from app.services.delivery_service import dispatch_notification_channels
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -213,6 +216,19 @@ def notify_event(
             db.refresh(notif)
             payload = _notification_to_dict(notif)
             _mirror_to_mongo(payload)
+
+            # Log IN_APP & optional EMAIL/SMS channel delivery safely
+            recipient_user = db.query(User).filter(User.id == recipient_id).first() if recipient_id else None
+            send_sms = sev_val == NotificationSeverity.CRITICAL.value
+            dispatch_notification_channels(
+                db,
+                notification_id=notif.id,
+                recipient_user=recipient_user,
+                title=notif.title,
+                message=notif.message,
+                send_email=True,
+                send_sms=send_sms,
+            )
             return payload
 
         # Fallback: direct MongoDB write when db session unavailable
@@ -247,16 +263,20 @@ def notify_event(
         return None
 
 
-def list_all_merged_notifications(db: Session) -> List[Dict[str, Any]]:
+def list_all_merged_notifications(db: Session, *, admin_only: bool = True) -> List[Dict[str, Any]]:
     """Merge SQLAlchemy notifications with MongoDB notifications, deduplicated by id."""
     merged: Dict[str, Dict[str, Any]] = {}
     for row in db.query(Notification).order_by(Notification.created_at.desc()).all():
         d = _notification_to_dict(row)
+        if admin_only and d.get("recipient_role") == "CITIZEN":
+            continue
         merged[d["id"]] = d
 
     if mongodb_service.connected:
         for doc in mongodb_service.list_notifications():
             norm = _normalize_mongo_notification(doc)
+            if admin_only and norm.get("recipient_role") == "CITIZEN":
+                continue
             nid = norm["id"]
             if not nid:
                 continue
@@ -267,6 +287,87 @@ def list_all_merged_notifications(db: Session) -> List[Dict[str, Any]]:
     items = list(merged.values())
     items.sort(key=lambda item: item.get("created_at") or _utcnow(), reverse=True)
     return items
+
+
+def list_user_notifications(db: Session, user_id: int) -> List[Dict[str, Any]]:
+    """Return personal notifications scoped strictly to ``user_id``."""
+    merged: Dict[str, Dict[str, Any]] = {}
+    rows = (
+        db.query(Notification)
+        .filter(Notification.recipient_id == user_id)
+        .order_by(Notification.created_at.desc())
+        .all()
+    )
+    for row in rows:
+        d = _notification_to_dict(row)
+        merged[d["id"]] = d
+
+    if mongodb_service.connected:
+        for doc in mongodb_service.list_notifications():
+            if doc.get("recipient_id") == user_id:
+                norm = _normalize_mongo_notification(doc)
+                if norm["id"]:
+                    merged[norm["id"]] = norm
+
+    items = list(merged.values())
+    items.sort(key=lambda item: item.get("created_at") or _utcnow(), reverse=True)
+    return items
+
+
+def record_audit_event(
+    db: Session,
+    *,
+    event_type: str,
+    action: str,
+    entity_type: str,
+    entity_id: str,
+    actor: Optional[User],
+    old_value: Optional[str] = None,
+    new_value: Optional[str] = None,
+    description: Optional[str] = None,
+) -> None:
+    """Persist tamper-evident AuditEvent to SQLAlchemy and MongoDB safely."""
+    try:
+        actor_id = actor.id if actor else None
+        actor_role = (actor.role.value if hasattr(actor.role, "value") else str(actor.role)) if actor else None
+        ev = AuditEvent(
+            actor_id=actor_id,
+            actor_role=actor_role,
+            event_type=event_type,
+            action=action,
+            entity_type=entity_type,
+            entity_id=str(entity_id),
+            old_value=old_value,
+            new_value=new_value,
+            description=description,
+        )
+        db.add(ev)
+        db.commit()
+        mongodb_service.log_audit_event({
+            "event_type": event_type,
+            "action": action,
+            "entity_type": entity_type,
+            "entity_id": str(entity_id),
+            "actor_id": actor_id,
+            "actor_role": actor_role,
+            "old_value": old_value,
+            "new_value": new_value,
+            "description": description,
+        })
+    except Exception as exc:
+        logger.warning("record_audit_event failed: %s", exc)
+
+
+def get_category_sla_hours(db: Session, category: Optional[str], default_hours: int = 48) -> SLAPolicy:
+    """Resolve configurable SLAPolicy for a category, falling back to 'Default' policy."""
+    if category:
+        exact = db.query(SLAPolicy).filter(SLAPolicy.category.ilike(category.strip())).first()
+        if exact:
+            return exact
+    fallback = db.query(SLAPolicy).filter(SLAPolicy.category == "Default").first()
+    if fallback:
+        return fallback
+    return SLAPolicy(category=category or "Default", sla_hours=default_hours, reminder_cooldown_hours=12, max_reminders=5)
 
 
 def compute_unread_summary(items: List[Dict[str, Any]]) -> Dict[str, int]:
@@ -405,6 +506,7 @@ def scan_sla_escalations_and_system_health(db: Session, sla_hours: int = 48) -> 
         ComplaintStatus.ASSIGNED,
         ComplaintStatus.UNDER_REVIEW,
         ComplaintStatus.IN_PROGRESS,
+        ComplaintStatus.AWAITING_CITIZEN_RESPONSE,
     )
     active_complaints = (
         db.query(Complaint)
@@ -413,8 +515,10 @@ def scan_sla_escalations_and_system_health(db: Session, sla_hours: int = 48) -> 
     )
 
     for c in active_complaints:
+        policy = get_category_sla_hours(db, c.category, default_hours=sla_hours)
+        effective_hours = policy.sla_hours or sla_hours
         deadline = c.expected_resolution_date or (
-            (c.created_at + datetime.timedelta(hours=sla_hours)) if c.created_at else None
+            (c.created_at + datetime.timedelta(hours=effective_hours)) if c.created_at else None
         )
         if deadline and deadline < now:
             hours_overdue = max(1, int((now - deadline).total_seconds() // 3600))

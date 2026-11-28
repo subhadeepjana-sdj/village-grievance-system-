@@ -209,10 +209,15 @@ class TestMongoDBPersistence(unittest.TestCase):
                 self.assertEqual(stats_resp.status_code, 200)
                 self.assertGreaterEqual(stats_resp.json()["summary"]["total_complaints"], 1)
 
-                # 4. Admin resolves the MongoDB-only complaint
+                # 4. Admin resolves the MongoDB-only complaint via authorized exception waiver
                 patch_resp = self.client.patch(
                     f"/api/complaints/{cnum}",
-                    json={"status": "RESOLVED", "remarks": "Replaced valve in Ward 2"},
+                    json={
+                        "status": "RESOLVED",
+                        "remarks": "Replaced valve in Ward 2",
+                        "allow_resolution_without_report": True,
+                        "exception_reason": "MongoDB cross-container fallback test",
+                    },
                 )
                 self.assertEqual(patch_resp.status_code, 200)
                 self.assertEqual(patch_resp.json()["status"], "RESOLVED")

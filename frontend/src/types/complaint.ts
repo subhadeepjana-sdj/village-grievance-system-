@@ -4,6 +4,7 @@ export type ComplaintStatus =
   | 'ASSIGNED' 
   | 'UNDER_REVIEW' 
   | 'IN_PROGRESS' 
+  | 'AWAITING_CITIZEN_RESPONSE'
   | 'RESOLVED' 
   | 'REJECTED' 
   | 'CLOSED';
@@ -32,6 +33,7 @@ export interface Complaint {
   status: ComplaintStatus;
   priority: ComplaintPriority;
   file_path?: string;
+  expected_resolution_date?: string;
   created_at: string;
   updated_at: string;
   citizen_name?: string;

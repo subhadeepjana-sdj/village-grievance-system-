@@ -3,14 +3,16 @@ import datetime
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from sqlalchemy.orm import Session
+from app.config import settings
 from app.database.session import get_db
 from app.database.mongodb import mongodb_service
 from app.api.auth import get_current_user
 from app.models.user import User, UserRole
 from app.models.department import Department
 from app.models.complaint import Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory
+from app.models.grievance_lifecycle import ResolutionReport
 from app.schemas.complaint import ComplaintOut, ComplaintUpdate, ComplaintStatusHistoryOut
-from app.services.notification_service import notify_event
+from app.services.notification_service import notify_event, get_category_sla_hours
 from app.models.notification import NotificationCategory, NotificationSeverity
 from app.utils.file_upload import save_uploaded_file
 
@@ -39,6 +41,9 @@ def create_complaint(
 
     c_num = generate_complaint_number()
     p_enum = ComplaintPriority[priority.upper()] if priority and priority.upper() in ComplaintPriority.__members__ else ComplaintPriority.MEDIUM
+    sla_policy = get_category_sla_hours(db, category)
+    sla_hours = int(sla_policy.sla_hours or 48)
+    expected_deadline = datetime.datetime.utcnow() + datetime.timedelta(hours=sla_hours)
 
     complaint = Complaint(
         complaint_number=c_num,
@@ -50,7 +55,8 @@ def create_complaint(
         location=location,
         status=ComplaintStatus.SUBMITTED,
         priority=p_enum,
-        file_path=file_rel_path
+        file_path=file_rel_path,
+        expected_resolution_date=expected_deadline,
     )
     db.add(complaint)
     db.commit()
@@ -126,6 +132,26 @@ def create_complaint(
             requires_action=True,
             group_key=f"duplicate_complaint:{complaint.complaint_number}",
         )
+
+    # Emit Citizen submission confirmation (Trigger 1)
+    notify_event(
+        db,
+        title="Complaint submitted successfully",
+        message=(
+            f"Your grievance {complaint.complaint_number} ({complaint.title}) has been registered. "
+            f"Target resolution window: {sla_hours} hours."
+        ),
+        category=NotificationCategory.COMPLAINT.value,
+        severity=NotificationSeverity.INFO.value,
+        recipient_id=current_user.id,
+        recipient_role="CITIZEN",
+        related_complaint_id=complaint.id,
+        related_complaint_number=complaint.complaint_number,
+        action_url=f"/citizen/complaints/{complaint.id}",
+        action_label="Track grievance",
+        requires_action=False,
+        group_key=f"citizen_submit:{complaint.complaint_number}",
+    )
 
     # Prepare response data
     return out
@@ -228,11 +254,46 @@ def update_complaint(
         old_st = c.status.value if hasattr(c.status, 'value') else c.status
 
         if update_data.status:
-            c.status = ComplaintStatus[update_data.status.upper()]
+            target_st = ComplaintStatus[update_data.status.upper()]
+            if target_st in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED) and old_st not in ("RESOLVED", "CLOSED"):
+                existing_report = (
+                    db.query(ResolutionReport)
+                    .filter(ResolutionReport.complaint_id == c.id)
+                    .order_by(ResolutionReport.created_at.desc())
+                    .first()
+                )
+                if not existing_report:
+                    can_waive = (
+                        current_user.role == UserRole.ADMIN
+                        and bool(update_data.allow_resolution_without_report)
+                        and (settings.ALLOW_RESOLUTION_WITHOUT_REPORT or bool((update_data.exception_reason or "").strip()))
+                    )
+                    if not can_waive:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="A Resolution Report (Action Taken Report) must be submitted before marking a complaint as resolved.",
+                        )
+                    waiver = ResolutionReport(
+                        complaint_id=c.id,
+                        submitted_by_id=current_user.id,
+                        officer_name=current_user.name,
+                        officer_designation=current_user.role.value,
+                        investigation_details=update_data.exception_reason or "Admin exception waiver granted.",
+                        action_taken_report=update_data.remarks or "Resolved via authorized Admin exception waiver.",
+                        actions_performed=update_data.remarks or "Resolved via authorized Admin exception waiver.",
+                        resolution_explanation=update_data.exception_reason or "Admin exception waiver granted.",
+                        is_exception_waiver=True,
+                        exception_reason=update_data.exception_reason or "Authorized Admin exception",
+                    )
+                    db.add(waiver)
+                    db.flush()
+            c.status = target_st
         if update_data.department_id is not None:
             c.department_id = update_data.department_id
         if update_data.priority:
             c.priority = ComplaintPriority[update_data.priority.upper()]
+        if update_data.expected_resolution_date is not None:
+            c.expected_resolution_date = update_data.expected_resolution_date
 
         c.updated_at = datetime.datetime.utcnow()
         db.commit()
@@ -301,6 +362,31 @@ def update_complaint(
                 requires_action=False,
                 group_key=f"dept_update:{c.complaint_number}",
             )
+
+        # Citizen status/assignment notification
+        if c.user_id and (new_st != old_st or update_data.department_id is not None):
+            citizen_title = (
+                "Complaint resolved — Feedback & Appeal available"
+                if new_st in ("RESOLVED", "CLOSED")
+                else "Complaint assigned to department"
+                if update_data.department_id is not None and new_st == old_st
+                else f"Complaint status updated to {new_st}"
+            )
+            notify_event(
+                db,
+                title=citizen_title,
+                message=f"Your grievance {c.complaint_number} status is now {new_st}. {update_data.remarks or ''}".strip(),
+                category=NotificationCategory.COMPLAINT.value,
+                severity=NotificationSeverity.INFO.value,
+                recipient_id=c.user_id,
+                recipient_role="CITIZEN",
+                related_complaint_id=c.id,
+                related_complaint_number=c.complaint_number,
+                action_url=f"/citizen/complaints/{c.id}",
+                action_label="View details",
+                requires_action=new_st in ("RESOLVED", "AWAITING_CITIZEN_RESPONSE"),
+                group_key=f"citizen_status:{c.complaint_number}:{new_st}",
+            )
         return built
 
     # Cross-container fallback: update directly in MongoDB when complaint lives in MongoDB
@@ -311,7 +397,18 @@ def update_complaint(
             now = datetime.datetime.now(datetime.UTC)
             fields_to_set: Dict[str, Any] = {"updated_at": now}
             if update_data.status:
-                fields_to_set["status"] = ComplaintStatus[update_data.status.upper()].value
+                target_val = ComplaintStatus[update_data.status.upper()].value
+                if target_val in ("RESOLVED", "CLOSED") and old_st not in ("RESOLVED", "CLOSED"):
+                    if not (
+                        current_user.role == UserRole.ADMIN
+                        and bool(update_data.allow_resolution_without_report)
+                        and (settings.ALLOW_RESOLUTION_WITHOUT_REPORT or bool((update_data.exception_reason or "").strip()))
+                    ):
+                        raise HTTPException(
+                            status_code=400,
+                            detail="A Resolution Report (Action Taken Report) must be submitted before marking a complaint as resolved.",
+                        )
+                fields_to_set["status"] = target_val
             if update_data.department_id is not None:
                 fields_to_set["department_id"] = update_data.department_id
                 dept = db.query(Department).filter(Department.id == update_data.department_id).first()
@@ -422,6 +519,7 @@ def _mongo_doc_to_complaint_out(doc: Dict[str, Any]) -> ComplaintOut:
         status=st_enum,
         priority=pr_enum,
         file_path=doc.get("file_path"),
+        expected_resolution_date=doc.get("expected_resolution_date"),
         created_at=created_at,
         updated_at=updated_at,
         citizen_name=doc.get("citizen_name") or "Citizen",
@@ -444,6 +542,7 @@ def _build_complaint_out(c: Complaint) -> ComplaintOut:
         status=c.status,
         priority=c.priority,
         file_path=c.file_path,
+        expected_resolution_date=c.expected_resolution_date,
         created_at=c.created_at,
         updated_at=c.updated_at,
         citizen_name=c.citizen.name if c.citizen else "Citizen",

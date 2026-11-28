@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../api/client';
 import {
   Building2,
@@ -165,16 +166,12 @@ export const PanchayatDashboard = () => {
       const selectedDept = departments.find(d => String(d.id) === String(triageDeptId));
       const updatedDeptName = selectedDept?.name || triageComplaint.department_name;
 
-      // Call API if possible
-      try {
-        await api.patch(`/complaints/${triageComplaint.complaint_number || triageComplaint.id}`, {
-          status: triageStatus,
-          department_id: triageDeptId ? parseInt(triageDeptId) : null,
-          remarks: triageRemarks || `Status triaged to ${triageStatus} by Panchayat Secretariat.`
-        });
-      } catch (apiErr) {
-        console.warn('API sync fallback to local store:', apiErr);
-      }
+      // Propagate validation errors (e.g. mandatory ATR before resolving) cleanly to UI
+      await api.patch(`/complaints/${triageComplaint.complaint_number || triageComplaint.id}`, {
+        status: triageStatus,
+        department_id: triageDeptId ? parseInt(triageDeptId) : null,
+        remarks: triageRemarks || `Status triaged to ${triageStatus} by Panchayat Secretariat.`
+      });
 
       // Update state
       setComplaints(prev => prev.map(item => {
@@ -769,13 +766,21 @@ export const PanchayatDashboard = () => {
             {/* Drawer Header */}
             <div className="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-200">
                     {triageComplaint.complaint_number}
                   </span>
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
                     {triageComplaint.category}
                   </span>
+                  {triageComplaint.id && (
+                    <Link
+                      to={`/admin/complaints/${triageComplaint.id}`}
+                      className="text-xs font-bold text-[#0047BA] hover:underline inline-flex items-center gap-1"
+                    >
+                      Full Workspace &amp; ATR →
+                    </Link>
+                  )}
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 leading-snug">
                   Triage Grievance & Reassign
@@ -896,7 +901,8 @@ export const PanchayatDashboard = () => {
                     {[
                       { val: 'UNDER_REVIEW', label: 'Under Review', color: 'amber' },
                       { val: 'IN_PROGRESS', label: 'In Progress', color: 'blue' },
-                      { val: 'RESOLVED', label: 'Resolved', color: 'emerald' }
+                      { val: 'AWAITING_CITIZEN_RESPONSE', label: 'Awaiting Citizen', color: 'purple' },
+                      { val: 'RESOLVED', label: 'Resolved (Requires ATR)', color: 'emerald' }
                     ].map(st => (
                       <label
                         key={st.val}

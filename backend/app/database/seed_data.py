@@ -6,7 +6,8 @@ from app.database.session import SessionLocal, engine, Base
 from app.models import (
     User, UserRole, Village, Department,
     Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory,
-    Document, AIQuery, AIResponse, Evidence, VerificationResult, ResearchMetric
+    Document, AIQuery, AIResponse, Evidence, VerificationResult, ResearchMetric,
+    SLAPolicy,
 )
 from app.utils.security import get_password_hash
 from app.services.document_parser import document_parser_service
@@ -60,7 +61,8 @@ def seed_database(include_demo_data: bool = True):
             {"name": "Panchayat Staff Anjali", "email": "staff@village.gov.in", "role": UserRole.PANCHAYAT_STAFF, "phone": "+91 98000 00002", "dept": None},
             {"name": "Water Dept Officer Vikram", "email": "official@water.gov.in", "role": UserRole.DEPARTMENT_OFFICIAL, "phone": "+91 98000 00003", "dept": dept_objs["Village Water Department"].id},
             {"name": "System Administrator", "email": "admin@village.gov.in", "role": UserRole.ADMIN, "phone": "+91 98000 00004", "dept": None},
-            {"name": "Dr. Sunita Sharma", "email": "researcher@village.gov.in", "role": UserRole.RESEARCHER, "phone": "+91 98000 00005", "dept": None}
+            {"name": "Dr. Sunita Sharma", "email": "researcher@village.gov.in", "role": UserRole.RESEARCHER, "phone": "+91 98000 00005", "dept": None},
+            {"name": "Appellate Officer Priya Nair", "email": "appellate@village.gov.in", "role": UserRole.APPELLATE_OFFICER, "phone": "+91 98000 00006", "dept": None},
         ]
 
         user_objs = {}
@@ -90,7 +92,28 @@ def seed_database(include_demo_data: bool = True):
                 "village_id": existing.village_id,
                 "department_id": existing.department_id,
             })
-        logger.info("Seeded default users (Citizen, Staff, Official, Admin, Researcher).")
+        logger.info("Seeded default users (Citizen, Staff, Official, Appellate, Admin, Researcher).")
+
+        # Seed default configurable SLA Policies per grievance category
+        default_slas = [
+            {"category": "Water Supply", "sla_hours": 24, "cooldown": 6, "max_rem": 5},
+            {"category": "Electricity", "sla_hours": 24, "cooldown": 6, "max_rem": 5},
+            {"category": "Sanitation", "sla_hours": 36, "cooldown": 12, "max_rem": 5},
+            {"category": "Roads & Works", "sla_hours": 72, "cooldown": 12, "max_rem": 5},
+            {"category": "Public Health & Clinics", "sla_hours": 24, "cooldown": 6, "max_rem": 5},
+            {"category": "Default", "sla_hours": 48, "cooldown": 12, "max_rem": 5},
+        ]
+        for sp in default_slas:
+            if not db.query(SLAPolicy).filter(SLAPolicy.category == sp["category"]).first():
+                db.add(
+                    SLAPolicy(
+                        category=sp["category"],
+                        sla_hours=sp["sla_hours"],
+                        reminder_cooldown_hours=sp["cooldown"],
+                        max_reminders=sp["max_rem"],
+                    )
+                )
+        db.commit()
 
         if not include_demo_data:
             logger.info("Skipping demo grievances and demo KB documents (clean slate mode).")

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import Timeline from '../components/Timeline';
 import { 
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 
 const TrackComplaintPage = () => {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const initialId = searchParams.get('id') || searchParams.get('q') || '';
@@ -242,6 +244,26 @@ const TrackComplaintPage = () => {
                   {complaint.description}
                 </p>
               </div>
+
+              {/* Full CPGRAMS Lifecycle Workspace CTA */}
+              {complaint.id && (
+                <div className="p-4 rounded-xl bg-[#E8F0FE]/70 border border-[#BFDBFE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-black text-[#0047BA]">
+                      Full Grievance Workspace (Reminders, Clarifications, ATR, Rating &amp; Appeals)
+                    </div>
+                    <p className="text-[11px] text-[#475569]">
+                      Send reminders, reply to official clarifications, view the Action Taken Report, submit feedback, or file an appeal.
+                    </p>
+                  </div>
+                  <Link
+                    to={user?.role === 'CITIZEN' ? `/citizen/complaints/${complaint.id}` : `/admin/complaints/${complaint.id}`}
+                    className="px-4 py-2 rounded-xl bg-[#0047BA] hover:bg-[#00368C] text-white text-xs font-bold shrink-0 inline-flex items-center gap-1.5"
+                  >
+                    Open Full Workspace <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
 
             </div>
 

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../api/client';
+import grievanceLifecycleService from '../services/grievanceLifecycleService';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import { 
@@ -25,6 +27,8 @@ const DepartmentDashboard = () => {
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [status, setStatus] = useState('IN_PROGRESS');
   const [remarks, setRemarks] = useState('');
+  const [atrInvestigation, setAtrInvestigation] = useState('');
+  const [atrActionTaken, setAtrActionTaken] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -46,6 +50,8 @@ const DepartmentDashboard = () => {
     setSelectedComplaint(c);
     setStatus(c.status);
     setRemarks('');
+    setAtrInvestigation('');
+    setAtrActionTaken('');
   };
 
   const handleSaveResolution = async (e) => {
@@ -55,10 +61,26 @@ const DepartmentDashboard = () => {
     setMsg('');
 
     try {
-      await api.patch(`/complaints/${selectedComplaint.complaint_number || selectedComplaint.id}`, {
-        status: status,
-        remarks: remarks || `Department official updated status to ${status}`
-      });
+      const cid = selectedComplaint.complaint_number || selectedComplaint.id;
+      if (status === 'RESOLVED' || status === 'CLOSED') {
+        if (!atrInvestigation.trim() || !atrActionTaken.trim()) {
+          setMsg('Investigation Details and Action Taken Report (ATR) are required before resolving.');
+          setSaving(false);
+          return;
+        }
+        const formData = new FormData();
+        formData.append('investigation_details', atrInvestigation.trim());
+        formData.append('action_taken_report', atrActionTaken.trim());
+        formData.append('actions_performed', atrActionTaken.trim());
+        formData.append('resolution_explanation', remarks.trim() || atrActionTaken.trim());
+        formData.append('mark_resolved', 'true');
+        await grievanceLifecycleService.submitResolutionReport(selectedComplaint.id, formData);
+      } else {
+        await api.patch(`/complaints/${cid}`, {
+          status: status,
+          remarks: remarks || `Department official updated status to ${status}`
+        });
+      }
       setMsg(`Updated complaint ${selectedComplaint.complaint_number} to ${status}`);
       setSelectedComplaint(null);
       fetchDeptComplaints();
@@ -250,9 +272,43 @@ const DepartmentDashboard = () => {
                 >
                   <option value="UNDER_REVIEW">Under Review / Inspection</option>
                   <option value="IN_PROGRESS">In Progress (Repair ongoing)</option>
-                  <option value="RESOLVED">Resolved (Work completed)</option>
+                  <option value="AWAITING_CITIZEN_RESPONSE">Awaiting Citizen Response</option>
+                  <option value="RESOLVED">Resolved (Work completed — requires ATR)</option>
                   <option value="CLOSED">Closed</option>
                 </select>
+              </div>
+
+              {(status === 'RESOLVED' || status === 'CLOSED') && (
+                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                    Mandatory Action Taken Report (ATR)
+                  </div>
+                  <textarea
+                    rows={2}
+                    required
+                    value={atrInvestigation}
+                    onChange={(e) => setAtrInvestigation(e.target.value)}
+                    placeholder="Field investigation findings..."
+                    className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white"
+                  />
+                  <textarea
+                    rows={2}
+                    required
+                    value={atrActionTaken}
+                    onChange={(e) => setAtrActionTaken(e.target.value)}
+                    placeholder="Action taken & work completed details..."
+                    className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white"
+                  />
+                </div>
+              )}
+
+              <div className="pt-1">
+                <Link
+                  to={`/admin/complaints/${selectedComplaint.id}`}
+                  className="text-xs font-bold text-[#0047BA] hover:underline"
+                >
+                  Open Full Grievance Workspace (Clarifications, Delay Updates, Transfer &amp; Proof Upload) →
+                </Link>
               </div>
 
               <div className="space-y-1">

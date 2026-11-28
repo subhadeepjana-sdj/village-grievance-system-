@@ -22,6 +22,7 @@ const DEMO_ACCOUNTS = [
   { role: 'CITIZEN', email: 'citizen@village.gov.in', label: 'Citizen', name: 'Rajesh Kumar', badge: 'Public' },
   { role: 'PANCHAYAT_STAFF', email: 'staff@village.gov.in', label: 'Panchayat Staff', name: 'Staff Anjali', badge: 'Triage' },
   { role: 'DEPARTMENT_OFFICIAL', email: 'official@water.gov.in', label: 'Water Officer', name: 'Officer Vikram', badge: 'Field' },
+  { role: 'APPELLATE_OFFICER', email: 'appellate@village.gov.in', label: 'Appellate Officer', name: 'Officer Priya Nair', badge: 'Appeals' },
   { role: 'ADMIN', email: 'admin@village.gov.in', label: 'Admin', name: 'Divya Prasad', badge: 'Super' },
   { role: 'RESEARCHER', email: 'researcher@village.gov.in', label: 'Researcher', name: 'Dr. Sunita Sharma', badge: 'Research' }
 ];
@@ -50,6 +51,9 @@ const LoginPage = () => {
         break;
       case 'ADMIN':
         navigate('/admin/dashboard');
+        break;
+      case 'APPELLATE_OFFICER':
+        navigate('/admin/appeals');
         break;
       case 'RESEARCHER':
         navigate('/research');

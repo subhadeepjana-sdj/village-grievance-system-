@@ -36,6 +36,11 @@ const statusConfig = {
     icon: Wrench, 
     label: 'In Progress' 
   },
+  AWAITING_CITIZEN_RESPONSE: { 
+    bg: 'bg-[#FAF5FF] text-[#6B21A8] border-[#E9D5FF]', 
+    icon: Clock, 
+    label: 'Awaiting Response' 
+  },
   RESOLVED: { 
     bg: 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]', 
     icon: CheckCircle2, 

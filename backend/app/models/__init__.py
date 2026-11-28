@@ -47,6 +47,21 @@ from app.models.notification import (
     NotificationCategory,
     NotificationSeverity,
 )
+from app.models.grievance_lifecycle import (
+    AppealStatus,
+    DeliveryChannel,
+    DeliveryStatus,
+    SLAPolicy,
+    ComplaintReminder,
+    ComplaintClarification,
+    ClarificationResponse,
+    ComplaintFeedback,
+    ResolutionReport,
+    Appeal,
+    AppealStatusHistory,
+    InterimUpdate,
+    NotificationDeliveryLog,
+)
 
 __all__ = [
     "Village",
@@ -90,4 +105,17 @@ __all__ = [
     "NotificationPreference",
     "NotificationCategory",
     "NotificationSeverity",
+    "AppealStatus",
+    "DeliveryChannel",
+    "DeliveryStatus",
+    "SLAPolicy",
+    "ComplaintReminder",
+    "ComplaintClarification",
+    "ClarificationResponse",
+    "ComplaintFeedback",
+    "ResolutionReport",
+    "Appeal",
+    "AppealStatusHistory",
+    "InterimUpdate",
+    "NotificationDeliveryLog",
 ]

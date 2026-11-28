@@ -38,27 +38,14 @@ const Navbar = () => {
       return;
     }
     const fetchCount = () => {
-      if (user.role !== 'CITIZEN') {
-        api.get('/admin/notifications/unread-count')
-          .then((res) => {
-            if (active && typeof res.data?.unread_count === 'number') {
-              setAlertCount(res.data.unread_count);
-            }
-          })
-          .catch(() => {});
-      } else {
-        api.get('/complaints')
-          .then((res) => {
-            if (!active || !Array.isArray(res.data)) return;
-            const openCount = res.data.filter(
-              (c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED'
-            ).length;
-            setAlertCount(openCount);
-          })
-          .catch(() => {
-            if (active) setAlertCount(0);
-          });
-      }
+      const endpoint = user.role === 'CITIZEN' ? '/notifications/unread-count' : '/admin/notifications/unread-count';
+      api.get(endpoint)
+        .then((res) => {
+          if (active && typeof res.data?.unread_count === 'number') {
+            setAlertCount(res.data.unread_count);
+          }
+        })
+        .catch(() => {});
     };
     fetchCount();
     const timer = setInterval(fetchCount, 20000);
@@ -107,6 +94,11 @@ const Navbar = () => {
   const getPageTitle = () => {
     const path = location.pathname;
     if (path === '/' || path === '/dashboard' || path === '/admin/dashboard') return 'Overview';
+    if (path.includes('/admin/appeals')) return 'Appeals Management';
+    if (path.includes('/citizen/appeals')) return 'My Appeals';
+    if (path.includes('/citizen/feedback')) return 'Feedback History';
+    if (path.includes('/citizen/profile')) return 'Profile & Settings';
+    if (path.includes('/complaints/')) return 'Grievance Workspace';
     if (path.includes('/notifications')) return 'Notifications & Alerts';
     if (path.includes('/ai-monitoring')) return 'Live Monitoring';
     if (path.includes('/citizen/dashboard')) return 'Citizen Portal';
@@ -166,9 +158,9 @@ const Navbar = () => {
           
           {/* Notification Bell showing live unread / active count */}
           <Link 
-            to={user.role === 'CITIZEN' ? '/citizen/dashboard' : '/admin/notifications'} 
+            to={user.role === 'CITIZEN' ? '/citizen/notifications' : '/admin/notifications'} 
             className="relative p-2 rounded-full text-[#1A202C] hover:text-[#0047BA] hover:bg-white/80 transition"
-            title={user.role === 'CITIZEN' ? `${alertCount} Active Complaints` : `${alertCount} Unread Notifications`}
+            title={`${alertCount} Unread Notifications`}
           >
             <Bell className="w-5 h-5" />
             {alertCount > 0 && (
@@ -180,7 +172,7 @@ const Navbar = () => {
 
           {/* Settings Icon */}
           <Link 
-            to="/admin/ai-monitoring" 
+            to={user.role === 'CITIZEN' ? '/citizen/profile' : '/admin/ai-monitoring'} 
             className="p-2 rounded-full text-[#1A202C] hover:text-[#0047BA] hover:bg-white/80 transition"
             title="Settings"
           >

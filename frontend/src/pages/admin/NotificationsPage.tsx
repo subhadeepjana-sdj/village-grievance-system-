@@ -34,6 +34,7 @@ import {
   NotificationItem,
   NotificationPreferences,
 } from '../../services/adminService';
+import NotificationsOpsPanels from '../../components/admin/NotificationsOpsPanels';
 
 type FilterTab =
   | 'all'
@@ -839,6 +840,9 @@ export const NotificationsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Citizen Reminders Queue, Email/SMS Delivery Logs & SLA Configuration */}
+      <NotificationsOpsPanels />
 
       {/* ─── 5. NOTIFICATION SETTINGS / PREFERENCES MODAL ──────────── */}
       {prefsOpen && (

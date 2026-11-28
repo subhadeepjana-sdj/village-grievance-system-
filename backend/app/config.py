@@ -38,6 +38,24 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = os.getenv("LLM_API_KEY", os.getenv("GEMINI_API_KEY", ""))
     LLM_MODEL: str = os.getenv("LLM_MODEL", "gemini-2.5-flash")
     EMBEDDING_MODEL_NAME: str = "all-MiniLM-L6-v2"
+
+    # Grievance Lifecycle & Resolution Policies
+    ALLOW_RESOLUTION_WITHOUT_REPORT: bool = os.getenv("ALLOW_RESOLUTION_WITHOUT_REPORT", "0") == "1"
+
+    # Optional Notification Channels (gracefully skipped when unconfigured)
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER: str = os.getenv("SMTP_USER", "")
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "")
+    SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "1") == "1"
+
+    SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "")  # "" | "twilio" | "msg91"
+    SMS_API_KEY: str = os.getenv("SMS_API_KEY", "")
+    SMS_SENDER_ID: str = os.getenv("SMS_SENDER_ID", "GRVPAN")
+    TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
+    TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")
+    TWILIO_FROM_NUMBER: str = os.getenv("TWILIO_FROM_NUMBER", "")
     
     # Uploads (use /tmp when running on Vercel read-only serverless filesystem)
     UPLOAD_DIR: str = (

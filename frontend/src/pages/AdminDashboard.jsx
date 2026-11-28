@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api/client';
+import GrievanceFeedbackSection from '../components/admin/GrievanceFeedbackSection';
 import { 
   MoreVertical, 
   ChevronDown, 
@@ -20,6 +22,7 @@ import {
 } from 'recharts';
 
 export const AdminDashboard = () => {
+  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [allComplaints, setAllComplaints] = useState([]);
   const [feedbackStats, setFeedbackStats] = useState(null);
@@ -64,6 +67,7 @@ export const AdminDashboard = () => {
   const serviceLevelPct = totalComplaints > 0 ? Math.round((resolvedCount / totalComplaints) * 1000) / 10 : 0;
 
   const recentComplaints = allComplaints.slice(0, 6).map(c => ({
+    rawId: c.id,
     id: c.complaint_number || c.id,
     date: c.created_at
       ? new Date(c.created_at).toLocaleString('en-US', {
@@ -388,7 +392,11 @@ export const AdminDashboard = () => {
                     </td>
                   </tr>
                 ) : recentComplaints.map((item, idx) => (
-                  <tr key={item.id || idx} className="hover:bg-[#F8FAFC] transition">
+                  <tr
+                    key={item.id || idx}
+                    onClick={() => navigate(`/admin/complaints/${item.rawId}`)}
+                    className="hover:bg-[#F8FAFC] transition cursor-pointer"
+                  >
                     <td className="py-3.5 text-[#64748B] font-normal">{item.date}</td>
                     <td className="py-3.5 text-[#1A202C] font-semibold">{item.name}</td>
                     <td className="py-3.5 text-[#64748B]">{item.category}</td>
@@ -455,6 +463,9 @@ export const AdminDashboard = () => {
         </div>
 
       </div>
+
+      {/* Citizen Satisfaction & Department Ratings */}
+      <GrievanceFeedbackSection />
 
     </div>
   );

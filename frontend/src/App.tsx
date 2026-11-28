@@ -20,6 +20,12 @@ import DepartmentDashboard from './pages/DepartmentDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import ResearchDashboard from './pages/ResearchDashboard';
 import CitizenServicesPage from './pages/citizen/CitizenServicesPage';
+import MyAppealsPage from './pages/citizen/MyAppealsPage';
+import CitizenNotificationsPage from './pages/citizen/CitizenNotificationsPage';
+import FeedbackHistoryPage from './pages/citizen/FeedbackHistoryPage';
+import ProfileSettingsPage from './pages/citizen/ProfileSettingsPage';
+import ComplaintDetailPage from './pages/ComplaintDetailPage';
+import AppealsManagementPage from './pages/admin/AppealsManagementPage';
 import AIMonitoringPage from './pages/admin/AIMonitoringPage';
 import NotificationsPage from './pages/admin/NotificationsPage';
 
@@ -56,11 +62,17 @@ function AppRoutes() {
       <Route path="/admin/ai-monitoring" element={<AIMonitoringPage />} />
       <Route path="/admin/notifications" element={<NotificationsPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/admin/appeals" element={<AppealsManagementPage />} />
+      <Route path="/admin/complaints/:id" element={<ComplaintDetailPage />} />
 
       {/* Specialized Dashboards */}
       <Route path="/citizen/dashboard" element={<CitizenDashboard />} />
       <Route path="/citizen/complaints/new" element={<SubmitComplaintPage />} />
-      <Route path="/citizen/complaints/:id" element={<TrackComplaintPage />} />
+      <Route path="/citizen/complaints/:id" element={<ComplaintDetailPage />} />
+      <Route path="/citizen/appeals" element={<MyAppealsPage />} />
+      <Route path="/citizen/notifications" element={<CitizenNotificationsPage />} />
+      <Route path="/citizen/feedback" element={<FeedbackHistoryPage />} />
+      <Route path="/citizen/profile" element={<ProfileSettingsPage />} />
       <Route path="/citizen/ai-assistant" element={<AiAssistantPage />} />
       <Route path="/citizen/services" element={<CitizenServicesPage />} />
       <Route path="/panchayat/dashboard" element={<PanchayatDashboard />} />

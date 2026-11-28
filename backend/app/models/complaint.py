@@ -12,6 +12,7 @@ class ComplaintStatus(str, enum.Enum):
     ASSIGNED = "ASSIGNED"
     UNDER_REVIEW = "UNDER_REVIEW"
     IN_PROGRESS = "IN_PROGRESS"
+    AWAITING_CITIZEN_RESPONSE = "AWAITING_CITIZEN_RESPONSE"
     RESOLVED = "RESOLVED"
     REJECTED = "REJECTED"
     CLOSED = "CLOSED"
@@ -45,6 +46,12 @@ class Complaint(Base):
     village = relationship("Village", back_populates="complaints")
     department = relationship("Department", back_populates="complaints")
     history = relationship("ComplaintStatusHistory", back_populates="complaint", cascade="all, delete-orphan")
+    reminders = relationship("ComplaintReminder", back_populates="complaint", cascade="all, delete-orphan")
+    clarifications = relationship("ComplaintClarification", back_populates="complaint", cascade="all, delete-orphan")
+    feedback = relationship("ComplaintFeedback", back_populates="complaint", uselist=False, cascade="all, delete-orphan")
+    appeals = relationship("Appeal", back_populates="complaint", cascade="all, delete-orphan")
+    resolution_reports = relationship("ResolutionReport", back_populates="complaint", cascade="all, delete-orphan")
+    interim_updates = relationship("InterimUpdate", back_populates="complaint", cascade="all, delete-orphan")
 
 class ComplaintStatusHistory(Base):
     __tablename__ = "complaint_status_history"

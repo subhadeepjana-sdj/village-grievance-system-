@@ -235,7 +235,7 @@ const CitizenDashboard = () => {
             {complaints.map((c) => (
               <div
                 key={c.id}
-                onClick={() => navigate(`/track?id=${c.complaint_number || c.id}`)}
+                onClick={() => navigate(`/citizen/complaints/${c.id}`)}
                 className="py-4 hover:bg-[#F8FAFC] transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-2 rounded-xl"
               >
                 <div className="space-y-1.5 max-w-2xl">

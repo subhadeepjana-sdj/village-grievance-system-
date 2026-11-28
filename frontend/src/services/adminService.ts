@@ -8,6 +8,7 @@ export interface AdminStatistics {
     in_progress_complaints: number;
     resolved_complaints: number;
     total_documents: number;
+    open_appeals?: number;
   };
   ai_statistics: {
     total_ai_questions: number;
@@ -16,6 +17,11 @@ export interface AdminStatistics {
     abstain_percentage: number;
     average_confidence: number;
     average_response_time: number;
+  };
+  grievance_satisfaction?: {
+    total_feedback: number;
+    average_rating: number;
+    negative_feedback_count: number;
   };
 }
 

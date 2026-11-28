@@ -1,5 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.database.mongodb import mongodb_service
@@ -149,3 +150,32 @@ def login(login_in: LoginRequest, db: Session = Depends(get_db)):
         "name": user.name,
         "email": user.email
     }
+
+
+class ProfileUpdateRequest(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=120)
+    phone: Optional[str] = Field(None, max_length=32)
+
+
+@router.get("/me", response_model=UserOut)
+def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(
+    payload: ProfileUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    user_row = db.query(User).filter(User.id == current_user.id).first()
+    if not user_row:
+        raise HTTPException(status_code=404, detail="User not found")
+    if payload.name is not None:
+        user_row.name = payload.name.strip()
+    if payload.phone is not None:
+        user_row.phone = payload.phone.strip() or None
+    db.commit()
+    db.refresh(user_row)
+    _mirror_user_to_mongo(user_row)
+    return user_row

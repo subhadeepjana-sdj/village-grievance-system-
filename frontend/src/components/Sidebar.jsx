@@ -177,6 +177,7 @@ const NAVIGATION_SECTIONS = [
     items: [
       { name: "Complaints",                label: "Complaints",                to: "/panchayat/dashboard", Icon: ComplaintsIcon },
       { name: "Track Grievance",           label: "Track Grievance",           to: "/track",               Icon: TrackIcon },
+      { name: "Appeals Management",        label: "Appeals Management",        to: "/admin/appeals",       Icon: EvalReportsIcon },
       { name: "Departments & Escalations", label: "Departments & Escalations", to: "/department/dashboard",Icon: DepartmentsIcon },
       { name: "Reports & Analytics",       label: "Reports & Analytics",       to: "/research",            Icon: AnalyticsIcon },
     ]
@@ -213,9 +214,13 @@ const CITIZEN_NAVIGATION_SECTIONS = [
   {
     category: "CITIZEN PORTAL",
     items: [
-      { name: "Citizen Dashboard", label: "Dashboard",        to: "/citizen/dashboard",    Icon: DashboardIcon },
-      { name: "File Grievance",    label: "File Grievance",   to: "/submit",               Icon: ComplaintsIcon },
-      { name: "Track Grievance",   label: "Track Complaints", to: "/track",                Icon: TrackIcon },
+      { name: "Citizen Dashboard", label: "My Complaints",      to: "/citizen/dashboard",     Icon: DashboardIcon },
+      { name: "File Grievance",    label: "File Grievance",     to: "/submit",                Icon: ComplaintsIcon },
+      { name: "Track Grievance",   label: "Track Grievance",    to: "/track",                 Icon: TrackIcon },
+      { name: "My Appeals",        label: "My Appeals",         to: "/citizen/appeals",       Icon: EvalReportsIcon },
+      { name: "Notifications",     label: "Notifications",      to: "/citizen/notifications", Icon: AlertsIcon },
+      { name: "Feedback History",  label: "Feedback History",   to: "/citizen/feedback",      Icon: FeedbackIcon },
+      { name: "Profile & Settings",label: "Profile & Settings", to: "/citizen/profile",       Icon: SettingsIcon },
     ]
   },
   {
@@ -238,6 +243,10 @@ const Sidebar = () => {
   const resolveActiveTab = (path, citizenMode) => {
     if (citizenMode) {
       if (path.includes("/submit") || path.includes("/complaints/new")) return "File Grievance";
+      if (path.includes("/citizen/appeals")) return "My Appeals";
+      if (path.includes("/citizen/notifications")) return "Notifications";
+      if (path.includes("/citizen/feedback")) return "Feedback History";
+      if (path.includes("/citizen/profile")) return "Profile & Settings";
       if (path.includes("/track")) return "Track Grievance";
       if (path.includes("/ai-assistant")) return "AI Assistant";
       if (path.includes("/knowledge-base")) return "Knowledge Base";
@@ -245,6 +254,7 @@ const Sidebar = () => {
       return "Citizen Dashboard";
     }
     if (path === "/admin/notifications" || path === "/notifications") return "Notifications & Alerts";
+    if (path === "/admin/appeals") return "Appeals Management";
     if (path === "/admin/ai-monitoring") return "Live Monitoring";
     if (path === "/panchayat/dashboard") return "Complaints";
     if (path === "/track") return "Track Grievance";
@@ -265,13 +275,14 @@ const Sidebar = () => {
   }, [location.pathname, isCitizen]);
 
   useEffect(() => {
-    if (!user || isCitizen) {
+    if (!user) {
       setUnreadNotifications(0);
       return;
     }
     let mounted = true;
+    const endpoint = isCitizen ? "/notifications/unread-count" : "/admin/notifications/unread-count";
     const loadUnread = () => {
-      api.get("/admin/notifications/unread-count")
+      api.get(endpoint)
         .then((res) => {
           if (mounted && typeof res.data?.unread_count === "number") {
             setUnreadNotifications(res.data.unread_count);
@@ -421,7 +432,7 @@ const Sidebar = () => {
                   <span style={{ flex: 1, paddingRight: "8px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {item.label}
                   </span>
-                  {(item.badge || (item.name === "Notifications & Alerts" && unreadNotifications > 0)) && (
+                  {(item.badge || ((item.name === "Notifications & Alerts" || item.name === "Notifications") && unreadNotifications > 0)) && (
                     <span style={{
                       marginRight: "14px",
                       background: isMatch ? "#FF8A00" : "#F59E0B",
@@ -429,7 +440,7 @@ const Sidebar = () => {
                       fontSize: "10px", fontWeight: 800,
                       padding: "1px 6px", borderRadius: "9999px"
                     }}>
-                      {item.name === "Notifications & Alerts" ? unreadNotifications : item.badge}
+                      {(item.name === "Notifications & Alerts" || item.name === "Notifications") ? unreadNotifications : item.badge}
                     </span>
                   )}
                 </Link>

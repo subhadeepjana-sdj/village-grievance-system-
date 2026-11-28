@@ -16,6 +16,9 @@ class ComplaintUpdate(BaseModel):
     department_id: Optional[int] = None
     priority: Optional[ComplaintPriority] = None
     remarks: Optional[str] = None
+    allow_resolution_without_report: Optional[bool] = False
+    exception_reason: Optional[str] = None
+    expected_resolution_date: Optional[datetime] = None
 
 class ComplaintStatusHistoryOut(BaseModel):
     id: int
@@ -41,6 +44,7 @@ class ComplaintOut(BaseModel):
     status: ComplaintStatus
     priority: ComplaintPriority
     file_path: Optional[str] = None
+    expected_resolution_date: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
     
