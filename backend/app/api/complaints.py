@@ -10,6 +10,7 @@ from app.api.auth import get_current_user
 from app.models.user import User, UserRole
 from app.models.department import Department
 from app.models.complaint import Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory
+from app.models.governance import Officer
 from app.models.grievance_lifecycle import ResolutionReport
 from app.schemas.complaint import ComplaintOut, ComplaintUpdate, ComplaintStatusHistoryOut
 from app.services.notification_service import notify_event, get_category_sla_hours
@@ -169,9 +170,16 @@ def get_complaints(
     if current_user.role == UserRole.CITIZEN:
         query = query.filter(Complaint.user_id == current_user.id)
     elif current_user.role == UserRole.DEPARTMENT_OFFICIAL:
-        if current_user.department_id:
+        my_off = db.query(Officer).filter(Officer.user_id == current_user.id).first()
+        if current_user.department_id and my_off:
+            query = query.filter(
+                (Complaint.department_id == current_user.department_id) | (Complaint.assigned_officer_id == my_off.id)
+            )
+        elif current_user.department_id:
             query = query.filter(Complaint.department_id == current_user.department_id)
-    # PANCHAYAT_STAFF, ADMIN, RESEARCHER see all village complaints
+        elif my_off:
+            query = query.filter(Complaint.assigned_officer_id == my_off.id)
+    # PANCHAYAT_STAFF, ADMIN, RESEARCHER, APPELLATE_OFFICER see all village complaints
 
     if status_filter:
         query = query.filter(Complaint.status == status_filter.upper())
@@ -221,6 +229,12 @@ def get_complaint_by_id(
     if c:
         if current_user.role == UserRole.CITIZEN and c.user_id != current_user.id:
             raise HTTPException(status_code=403, detail="Unauthorized access to this complaint.")
+        if current_user.role == UserRole.DEPARTMENT_OFFICIAL:
+            my_off = db.query(Officer).filter(Officer.user_id == current_user.id).first()
+            same_dept = current_user.department_id and c.department_id == current_user.department_id
+            assigned_to_me = my_off and c.assigned_officer_id == my_off.id
+            if not (same_dept or assigned_to_me):
+                raise HTTPException(status_code=403, detail="Complaint belongs to a different department or officer.")
         return _build_complaint_out(c)
 
     if mongodb_service.connected:
@@ -251,6 +265,13 @@ def update_complaint(
         c = db.query(Complaint).filter(Complaint.complaint_number.ilike(complaint_id)).first()
 
     if c:
+        if current_user.role == UserRole.DEPARTMENT_OFFICIAL:
+            my_off = db.query(Officer).filter(Officer.user_id == current_user.id).first()
+            same_dept = current_user.department_id and c.department_id == current_user.department_id
+            assigned_to_me = my_off and c.assigned_officer_id == my_off.id
+            if not (same_dept or assigned_to_me):
+                raise HTTPException(status_code=403, detail="Complaint belongs to a different department or officer.")
+
         old_st = c.status.value if hasattr(c.status, 'value') else c.status
 
         if update_data.status:
@@ -512,6 +533,7 @@ def _mongo_doc_to_complaint_out(doc: Dict[str, Any]) -> ComplaintOut:
         user_id=int(doc.get("user_id") or 0),
         village_id=doc.get("village_id"),
         department_id=doc.get("department_id"),
+        assigned_officer_id=doc.get("assigned_officer_id"),
         category=str(doc.get("category") or "Other"),
         title=str(doc.get("title") or ""),
         description=str(doc.get("description") or ""),
@@ -524,6 +546,8 @@ def _mongo_doc_to_complaint_out(doc: Dict[str, Any]) -> ComplaintOut:
         updated_at=updated_at,
         citizen_name=doc.get("citizen_name") or "Citizen",
         department_name=doc.get("department_name") or "Unassigned",
+        assigned_officer_name=doc.get("assigned_officer_name"),
+        assigned_officer_designation=doc.get("assigned_officer_designation"),
         village_name=doc.get("village_name") or "Gram Panchayat",
         history=history_items,
     )
@@ -535,6 +559,7 @@ def _build_complaint_out(c: Complaint) -> ComplaintOut:
         user_id=c.user_id,
         village_id=c.village_id,
         department_id=c.department_id,
+        assigned_officer_id=c.assigned_officer_id,
         category=c.category,
         title=c.title,
         description=c.description,
@@ -547,6 +572,8 @@ def _build_complaint_out(c: Complaint) -> ComplaintOut:
         updated_at=c.updated_at,
         citizen_name=c.citizen.name if c.citizen else "Citizen",
         department_name=c.department.name if c.department else "Unassigned",
+        assigned_officer_name=c.assigned_officer.name if c.assigned_officer else None,
+        assigned_officer_designation=c.assigned_officer.designation if c.assigned_officer else None,
         village_name=c.village.name if c.village else "Gram Panchayat",
         history=[
             ComplaintStatusHistoryOut(

@@ -19,11 +19,13 @@ import {
   Building2,
   MapPin,
   RefreshCw,
+  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
 import { complaintService } from '../services/complaintService';
 import grievanceLifecycleService from '../services/grievanceLifecycleService';
+import governanceService from '../services/governanceService';
 
 const API_ORIGIN =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/api\/?$/, '') ||
@@ -58,6 +60,10 @@ export const ComplaintDetailPage = () => {
   const [feedback, setFeedback] = useState(null);
   const [appeals, setAppeals] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [directoryOfficers, setDirectoryOfficers] = useState([]);
+  const [assignOfficerId, setAssignOfficerId] = useState('');
+  const [assignOfficerReason, setAssignOfficerReason] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
@@ -110,13 +116,14 @@ export const ComplaintDetailPage = () => {
       setComplaint(comp);
       const cid = comp.id || id;
 
-      const [remRes, clarRes, intRes, atrRes, fbRes, deptsRes] = await Promise.allSettled([
+      const [remRes, clarRes, intRes, atrRes, fbRes, deptsRes, asnRes] = await Promise.allSettled([
         grievanceLifecycleService.getComplaintReminders(cid),
         grievanceLifecycleService.getComplaintClarifications(cid),
         grievanceLifecycleService.getInterimUpdates(cid),
         grievanceLifecycleService.getResolutionReport(cid),
         grievanceLifecycleService.getComplaintFeedback(cid),
         api.get('/departments'),
+        governanceService.getComplaintAssignments(cid),
       ]);
 
       if (remRes.status === 'fulfilled') setReminders(remRes.value || []);
@@ -125,6 +132,12 @@ export const ComplaintDetailPage = () => {
       if (atrRes.status === 'fulfilled') setResolutionReport(atrRes.value || null);
       if (fbRes.status === 'fulfilled') setFeedback(fbRes.value || null);
       if (deptsRes.status === 'fulfilled') setDepartments(deptsRes.value?.data || []);
+      if (asnRes.status === 'fulfilled') setAssignments(asnRes.value || []);
+
+      if (isStaffOrOfficial) {
+        const offList = await governanceService.listOfficers({ is_active: true }).catch(() => []);
+        setDirectoryOfficers(offList || []);
+      }
 
       if (isCitizen) {
         const myAppeals = await grievanceLifecycleService.getMyAppeals().catch(() => []);
@@ -148,6 +161,26 @@ export const ComplaintDetailPage = () => {
   }, [id]);
 
   const showMessage = (type, text) => setBanner({ type, text });
+
+  const handleAssignOfficer = async (e) => {
+    e.preventDefault();
+    if (!assignOfficerId) {
+      showMessage('error', 'Select an active officer to assign.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await governanceService.assignComplaintOfficer(complaint.id, Number(assignOfficerId), assignOfficerReason);
+      setAssignOfficerReason('');
+      setAssignOfficerId('');
+      showMessage('success', 'Complaint assigned to grievance officer with audit trail.');
+      await loadAll();
+    } catch (err) {
+      showMessage('error', err?.response?.data?.detail || 'Officer assignment failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSendReminder = async (e) => {
     e.preventDefault();
@@ -434,6 +467,13 @@ export const ComplaintDetailPage = () => {
                 <Building2 className="w-3.5 h-3.5 text-[#0047BA]" />
                 {complaint.department_name || 'Unassigned'}
               </span>
+              {complaint.assigned_officer_name && (
+                <span className="inline-flex items-center gap-1 font-bold text-[#1A202C]">
+                  <UserCheck className="w-3.5 h-3.5 text-[#0047BA]" />
+                  {complaint.assigned_officer_name}
+                  {complaint.assigned_officer_designation ? ` (${complaint.assigned_officer_designation})` : ''}
+                </span>
+              )}
               {complaint.location && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-[#0047BA]" />
@@ -534,22 +574,89 @@ export const ComplaintDetailPage = () => {
         ))}
       </div>
 
-      {/* TAB 1: TIMELINE, INTERIM UPDATES & TRANSFER */}
+      {/* TAB 1: TIMELINE, OFFICER ASSIGNMENTS, INTERIM UPDATES & TRANSFER */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="gis-card p-6 space-y-4">
-            <h2 className="text-sm font-black text-[#1A202C]">Official Status Timeline</h2>
-            <div className="space-y-3">
-              {(complaint.history || []).map((h) => (
-                <div key={h.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#EAEEF4] space-y-1 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#0047BA]">{h.new_status.replace(/_/g, ' ')}</span>
-                    <span className="text-[11px] text-[#94A3B8]">{new Date(h.timestamp).toLocaleString()}</span>
+          <div className="space-y-6">
+            <div className="gis-card p-6 space-y-4">
+              <h2 className="text-sm font-black text-[#1A202C]">Official Status Timeline</h2>
+              <div className="space-y-3">
+                {(complaint.history || []).map((h) => (
+                  <div key={h.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#EAEEF4] space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#0047BA]">{h.new_status.replace(/_/g, ' ')}</span>
+                      <span className="text-[11px] text-[#94A3B8]">{new Date(h.timestamp).toLocaleString()}</span>
+                    </div>
+                    <p className="text-[#475569]">{h.remarks}</p>
+                    <p className="text-[11px] text-[#64748B]">By: {h.changed_by}</p>
                   </div>
-                  <p className="text-[#475569]">{h.remarks}</p>
-                  <p className="text-[11px] text-[#64748B]">By: {h.changed_by}</p>
+                ))}
+              </div>
+            </div>
+
+            <div className="gis-card p-6 space-y-4">
+              <h2 className="text-sm font-black text-[#1A202C] flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-[#0047BA]" /> Officer Assignments &amp; History ({assignments.length})
+              </h2>
+
+              {isStaffOrOfficial && (
+                <form onSubmit={handleAssignOfficer} className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#EAEEF4] space-y-2.5 text-xs">
+                  <div className="font-bold text-[#1A202C]">Assign / Reassign Investigating Officer</div>
+                  <select
+                    required
+                    value={assignOfficerId}
+                    onChange={(e) => setAssignOfficerId(e.target.value)}
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2"
+                  >
+                    <option value="">Select active officer from directory...</option>
+                    {directoryOfficers.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name} — {o.designation} {o.is_nodal_officer ? '(Nodal)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    required
+                    minLength={5}
+                    type="text"
+                    value={assignOfficerReason}
+                    onChange={(e) => setAssignOfficerReason(e.target.value)}
+                    placeholder="Mandatory assignment justification reason..."
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2"
+                  />
+                  <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2 !px-4">
+                    Assign Officer
+                  </button>
+                </form>
+              )}
+
+              {assignments.length === 0 ? (
+                <p className="text-xs text-[#64748B]">No officer assignments recorded yet.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {assignments.map((a) => (
+                    <div key={a.id} className="p-3 rounded-xl border border-[#EAEEF4] bg-[#F8FAFC] text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#1A202C]">
+                          {a.officer_name} {a.officer_designation ? `(${a.officer_designation})` : ''}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            a.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {a.is_active ? 'Current' : 'Previous'}
+                        </span>
+                      </div>
+                      <p className="text-[#475569]">Reason: {a.assignment_reason}</p>
+                      <p className="text-[11px] text-[#94A3B8]">
+                        Assigned {new Date(a.assigned_at).toLocaleString()}
+                        {a.assigned_by_name ? ` by ${a.assigned_by_name}` : ''}
+                      </p>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           </div>
 

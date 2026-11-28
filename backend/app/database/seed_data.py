@@ -7,7 +7,7 @@ from app.models import (
     User, UserRole, Village, Department,
     Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory,
     Document, AIQuery, AIResponse, Evidence, VerificationResult, ResearchMetric,
-    SLAPolicy,
+    SLAPolicy, Officer, AppellateAuthority,
 )
 from app.utils.security import get_password_hash
 from app.services.document_parser import document_parser_service
@@ -114,6 +114,74 @@ def seed_database(include_demo_data: bool = True):
                     )
                 )
         db.commit()
+
+        # Seed Officer Directory entries for default staff/official/appellate accounts
+        officer_seeds = [
+            {
+                "email": "staff@village.gov.in",
+                "name": "Panchayat Staff Anjali",
+                "designation": "Nodal Grievance Coordinator (Gram Panchayat)",
+                "responsibilities": "Initial triage, walk-in helpdesk, and ward coordination across Gram Panchayat.",
+                "jurisdiction": "All Gram Panchayat Chandanpur Wards",
+                "is_nodal": True,
+                "dept_id": None,
+            },
+            {
+                "email": "official@water.gov.in",
+                "name": "Water Dept Officer Vikram",
+                "designation": "Nodal Junior Engineer (Water Supply)",
+                "responsibilities": "Drinking water supply inspection, handpump/pipeline repair, and ATR filing.",
+                "jurisdiction": "Gram Panchayat Chandanpur",
+                "is_nodal": True,
+                "dept_id": dept_objs["Village Water Department"].id,
+            },
+            {
+                "email": "appellate@village.gov.in",
+                "name": "Appellate Officer Priya Nair",
+                "designation": "First Appellate Authority (Gram Panchayat)",
+                "responsibilities": "Independent review of citizen appeals and audit of departmental ATR closures.",
+                "jurisdiction": "All Departments (Gram Panchayat Chandanpur)",
+                "is_nodal": False,
+                "dept_id": None,
+            },
+        ]
+        seeded_officers = {}
+        for osd in officer_seeds:
+            linked_u = user_objs.get(osd["email"])
+            existing_off = db.query(Officer).filter(Officer.email == osd["email"]).first()
+            if not existing_off:
+                existing_off = Officer(
+                    user_id=linked_u.id if linked_u else None,
+                    department_id=osd["dept_id"],
+                    village_id=village.id,
+                    name=osd["name"],
+                    designation=osd["designation"],
+                    responsibilities=osd["responsibilities"],
+                    jurisdiction=osd["jurisdiction"],
+                    phone=linked_u.phone if linked_u else None,
+                    email=osd["email"],
+                    is_nodal_officer=osd["is_nodal"],
+                    is_active=True,
+                )
+                db.add(existing_off)
+                db.commit()
+                db.refresh(existing_off)
+            seeded_officers[osd["email"]] = existing_off
+
+        appellate_off = seeded_officers.get("appellate@village.gov.in")
+        if appellate_off and not db.query(AppellateAuthority).filter(AppellateAuthority.officer_id == appellate_off.id).first():
+            admin_u = user_objs.get("admin@village.gov.in")
+            db.add(
+                AppellateAuthority(
+                    officer_id=appellate_off.id,
+                    department_id=None,
+                    authority_level=1,
+                    jurisdiction="All Gram Panchayat Chandanpur Departments",
+                    is_active=True,
+                    designated_by_id=admin_u.id if admin_u else None,
+                )
+            )
+            db.commit()
 
         if not include_demo_data:
             logger.info("Skipping demo grievances and demo KB documents (clean slate mode).")

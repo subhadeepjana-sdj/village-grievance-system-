@@ -79,6 +79,7 @@ from app.models.grievance_lifecycle import (
     SLAPolicy,
 )
 from app.models.notification import Notification, NotificationCategory, NotificationSeverity
+from app.models.governance import AppealReview, AppellateAuthority, Officer, OfficerAssignment
 from app.models.user import User, UserRole
 from app.schemas.complaint import ComplaintOut
 from app.schemas.grievance_lifecycle import (
@@ -151,9 +152,51 @@ def _require_staff_or_official(user: User, complaint: Optional[Complaint] = None
         raise HTTPException(status_code=403, detail="Complaint is not assigned to your department.")
 
 
-def _require_admin_or_appellate(user: User) -> None:
-    if user.role not in APPEAL_REVIEW_ROLES and user.role != UserRole.PANCHAYAT_STAFF:
-        raise HTTPException(status_code=403, detail="Appellate Officer or Admin role required.")
+def _require_admin_or_appellate(user: User, db: Optional[Session] = None) -> None:
+    if user.role in APPEAL_REVIEW_ROLES or user.role == UserRole.PANCHAYAT_STAFF:
+        return
+    if db is not None:
+        off = db.query(Officer).filter(Officer.user_id == user.id, Officer.is_active.is_(True)).first()
+        if off and db.query(AppellateAuthority).filter(
+            AppellateAuthority.officer_id == off.id, AppellateAuthority.is_active.is_(True)
+        ).first():
+            return
+    raise HTTPException(status_code=403, detail="Appellate Officer or Admin role required.")
+
+
+def _get_appeal_conflict_user_ids(db: Session, complaint_id: int) -> set:
+    """Collect user IDs of original complaint handlers or Resolution Report authors to prevent self-appeal review."""
+    conflict_ids = set()
+    c = db.query(Complaint).filter(Complaint.id == complaint_id).first()
+    if c and c.assigned_officer and c.assigned_officer.user_id:
+        conflict_ids.add(c.assigned_officer.user_id)
+    for rep in db.query(ResolutionReport).filter(ResolutionReport.complaint_id == complaint_id).all():
+        if rep.submitted_by_id:
+            conflict_ids.add(rep.submitted_by_id)
+    for asn in (
+        db.query(OfficerAssignment)
+        .options(joinedload(OfficerAssignment.officer))
+        .filter(OfficerAssignment.complaint_id == complaint_id)
+        .all()
+    ):
+        if asn.officer and asn.officer.user_id:
+            conflict_ids.add(asn.officer.user_id)
+    return conflict_ids
+
+
+def _get_designated_appellate_officer(db: Session, user: User) -> Optional[Officer]:
+    off = db.query(Officer).filter(Officer.user_id == user.id, Officer.is_active.is_(True)).first()
+    if user.role in (UserRole.ADMIN, UserRole.APPELLATE_OFFICER):
+        return off
+    if off:
+        auth = (
+            db.query(AppellateAuthority)
+            .filter(AppellateAuthority.officer_id == off.id, AppellateAuthority.is_active.is_(True))
+            .first()
+        )
+        if auth:
+            return off
+    return None
 
 
 def _sync_complaint_snapshot(complaint: Complaint) -> None:
@@ -1193,6 +1236,62 @@ def citizen_respond_to_appeal_info_request(
     return _format_appeal(a)
 
 
+@router.get("/admin/appeals/officers")
+def list_eligible_appellate_officers(
+    complaint_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require_admin_or_appellate(current_user, db)
+    conflict_ids = _get_appeal_conflict_user_ids(db, complaint_id) if complaint_id else set()
+
+    results = []
+    seen_user_ids = set()
+
+    # 1. Designated active Appellate Authorities first
+    auths = (
+        db.query(AppellateAuthority)
+        .options(joinedload(AppellateAuthority.officer))
+        .filter(AppellateAuthority.is_active.is_(True))
+        .order_by(AppellateAuthority.authority_level.asc())
+        .all()
+    )
+    for auth in auths:
+        off = auth.officer
+        if not off or not off.is_active or not off.user_id:
+            continue
+        if off.user_id in seen_user_ids:
+            continue
+        seen_user_ids.add(off.user_id)
+        results.append(
+            {
+                "id": off.user_id,
+                "officer_id": off.id,
+                "name": off.name,
+                "email": off.email,
+                "role": f"L{auth.authority_level} Appellate Authority",
+                "has_conflict": off.user_id in conflict_ids,
+            }
+        )
+
+    # 2. Appellate / Admin users not yet listed
+    for u in db.query(User).filter(User.role.in_([UserRole.APPELLATE_OFFICER, UserRole.ADMIN])).all():
+        if u.id in seen_user_ids:
+            continue
+        seen_user_ids.add(u.id)
+        results.append(
+            {
+                "id": u.id,
+                "officer_id": None,
+                "name": u.name,
+                "email": u.email,
+                "role": u.role.value,
+                "has_conflict": u.id in conflict_ids,
+            }
+        )
+    return results
+
+
 @router.get("/admin/appeals", response_model=List[AppealOut])
 def list_admin_appeals(
     status: Optional[str] = Query(None),
@@ -1204,7 +1303,7 @@ def list_admin_appeals(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_admin_or_appellate(current_user)
+    _require_admin_or_appellate(current_user, db)
     q = db.query(Appeal).options(joinedload(Appeal.history), joinedload(Appeal.resolution_report))
 
     if current_user.role == UserRole.APPELLATE_OFFICER:
@@ -1241,7 +1340,7 @@ def get_admin_appeal_detail(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_admin_or_appellate(current_user)
+    _require_admin_or_appellate(current_user, db)
     return _format_appeal(_find_appeal(db, appeal_id))
 
 
@@ -1256,8 +1355,19 @@ def assign_appeal_officer(
         raise HTTPException(status_code=403, detail="Only Admin or Staff can assign appellate officers.")
     a = _find_appeal(db, appeal_id)
     officer = db.query(User).filter(User.id == payload.assigned_officer_id).first()
-    if not officer or officer.role not in (UserRole.APPELLATE_OFFICER, UserRole.ADMIN):
-        raise HTTPException(status_code=400, detail="Assigned user must be an Appellate Officer or Admin.")
+    if not officer:
+        raise HTTPException(status_code=404, detail="Assigned appellate officer user not found.")
+
+    linked_off = _get_designated_appellate_officer(db, officer)
+    if officer.role not in (UserRole.APPELLATE_OFFICER, UserRole.ADMIN) and linked_off is None:
+        raise HTTPException(status_code=400, detail="Assigned user must be an Appellate Officer, designated Appellate Authority, or Admin.")
+
+    conflict_ids = _get_appeal_conflict_user_ids(db, a.complaint_id)
+    if officer.id in conflict_ids:
+        raise HTTPException(
+            status_code=403,
+            detail="Conflict of interest: the original complaint handler or Resolution Report author cannot review an appeal on their own decision.",
+        )
 
     old_st = a.status
     a.assigned_officer_id = officer.id
@@ -1325,10 +1435,18 @@ def update_appeal_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.role not in (UserRole.ADMIN, UserRole.APPELLATE_OFFICER):
-        raise HTTPException(status_code=403, detail="Only Appellate Officer or Admin can issue appeal decisions.")
+    linked_reviewer_off = _get_designated_appellate_officer(db, current_user)
+    if current_user.role not in (UserRole.ADMIN, UserRole.APPELLATE_OFFICER) and linked_reviewer_off is None:
+        raise HTTPException(status_code=403, detail="Only designated Appellate Authority, Appellate Officer, or Admin can issue appeal decisions.")
 
     a = _find_appeal(db, appeal_id)
+    conflict_ids = _get_appeal_conflict_user_ids(db, a.complaint_id)
+    if current_user.id in conflict_ids:
+        raise HTTPException(
+            status_code=403,
+            detail="Conflict of interest: the original complaint handler or Resolution Report author cannot decide an appeal on their own complaint resolution.",
+        )
+
     new_st = payload.status.strip().upper()
     if new_st not in AppealStatus.__members__:
         raise HTTPException(status_code=422, detail=f"Invalid appeal status '{payload.status}'.")
@@ -1370,6 +1488,17 @@ def update_appeal_status(
             changed_by_id=current_user.id,
             changed_by_name=f"{current_user.name} ({current_user.role.value})",
             remarks=payload.decision_reason.strip(),
+        )
+    )
+    db.add(
+        AppealReview(
+            appeal_id=a.id,
+            reviewer_user_id=current_user.id,
+            reviewer_officer_id=linked_reviewer_off.id if linked_reviewer_off else None,
+            decision=new_st,
+            explanation=payload.decision_reason.strip(),
+            conflict_checked=True,
+            conflict_override=False,
         )
     )
     db.commit()

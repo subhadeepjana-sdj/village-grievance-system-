@@ -10,10 +10,15 @@ import {
   ExternalLink,
   Paperclip,
   RefreshCw,
+  ShieldAlert,
 } from 'lucide-react';
 import api from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import grievanceLifecycleService, { AppealItem } from '../../services/grievanceLifecycleService';
+import governanceService, {
+  AppealReviewItem,
+  EligibleAppellateOfficer,
+} from '../../services/governanceService';
 
 const STATUS_TABS = [
   { key: 'ALL', label: 'All Appeals' },
@@ -32,7 +37,8 @@ export const AppealsManagementPage: React.FC = () => {
   const { user } = useAuth();
   const [appeals, setAppeals] = useState<AppealItem[]>([]);
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
-  const [officers, setOfficers] = useState<Array<{ id: number; name: string; email: string; role: string }>>([]);
+  const [officers, setOfficers] = useState<EligibleAppellateOfficer[]>([]);
+  const [appealReviews, setAppealReviews] = useState<AppealReviewItem[]>([]);
 
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [departmentFilter, setDepartmentFilter] = useState('');
@@ -60,7 +66,7 @@ export const AppealsManagementPage: React.FC = () => {
           search: search.trim() || undefined,
         }),
         api.get('/departments'),
-        grievanceLifecycleService.getAppellateOfficers().catch(() => []),
+        governanceService.getEligibleAppellateOfficers(selected?.complaint_id).catch(() => []),
       ]);
       setAppeals(appealsRes);
       setDepartments(deptRes?.data || []);
@@ -84,6 +90,21 @@ export const AppealsManagementPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, [statusFilter, departmentFilter, officerFilter]);
+
+  useEffect(() => {
+    if (!selected) {
+      setAppealReviews([]);
+      return;
+    }
+    governanceService
+      .getEligibleAppellateOfficers(selected.complaint_id)
+      .then((res) => setOfficers(res || []))
+      .catch(() => {});
+    governanceService
+      .listAppealReviews(selected.id)
+      .then((res) => setAppealReviews(res || []))
+      .catch(() => setAppealReviews([]));
+  }, [selected?.id, selected?.complaint_id]);
 
   const handleAssign = async () => {
     if (!selected || !assignOfficerId) return;
@@ -315,8 +336,8 @@ export const AppealsManagementPage: React.FC = () => {
                   >
                     <option value="">Assign Appellate / Admin Officer...</option>
                     {officers.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name} ({o.role})
+                      <option key={o.id} value={o.id} disabled={o.has_conflict}>
+                        {o.name} ({o.role}){o.has_conflict ? ' [Conflict: Original Handler/ATR]' : ''}
                       </option>
                     ))}
                   </select>
@@ -371,6 +392,29 @@ export const AppealsManagementPage: React.FC = () => {
                   Submit Appellate Decision
                 </button>
               </form>
+
+              {/* Structured Independent Appellate Reviews */}
+              {appealReviews.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-black uppercase text-[#64748B] flex items-center gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 text-emerald-700" />
+                    Independent Appellate Reviews ({appealReviews.length})
+                  </h3>
+                  {appealReviews.map((rev) => (
+                    <div key={rev.id} className="text-xs p-3 rounded-xl bg-emerald-50/40 border border-emerald-200 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-[#1A202C]">
+                          {rev.decision.replace(/_/g, ' ')} — {rev.reviewer_name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                          {rev.conflict_checked ? 'Conflict-Free Verified' : 'Checked'}
+                        </span>
+                      </div>
+                      <p className="text-[#334155]">{rev.explanation}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* History */}
               <div className="space-y-2">

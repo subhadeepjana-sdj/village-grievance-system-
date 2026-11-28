@@ -26,6 +26,7 @@ export interface Complaint {
   user_id: number;
   village_id?: number;
   department_id?: number;
+  assigned_officer_id?: number;
   category: string;
   title: string;
   description: string;
@@ -38,6 +39,8 @@ export interface Complaint {
   updated_at: string;
   citizen_name?: string;
   department_name?: string;
+  assigned_officer_name?: string;
+  assigned_officer_designation?: string;
   village_name?: string;
   history?: ComplaintStatusHistoryItem[];
 }

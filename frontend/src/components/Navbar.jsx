@@ -95,6 +95,7 @@ const Navbar = () => {
     const path = location.pathname;
     if (path === '/' || path === '/dashboard' || path === '/admin/dashboard') return 'Overview';
     if (path.includes('/admin/appeals')) return 'Appeals Management';
+    if (path.includes('/admin/officers')) return 'Officers & Authorities';
     if (path.includes('/citizen/appeals')) return 'My Appeals';
     if (path.includes('/citizen/feedback')) return 'Feedback History';
     if (path.includes('/citizen/profile')) return 'Profile & Settings';

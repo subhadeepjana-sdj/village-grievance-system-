@@ -26,6 +26,7 @@ import FeedbackHistoryPage from './pages/citizen/FeedbackHistoryPage';
 import ProfileSettingsPage from './pages/citizen/ProfileSettingsPage';
 import ComplaintDetailPage from './pages/ComplaintDetailPage';
 import AppealsManagementPage from './pages/admin/AppealsManagementPage';
+import OfficersDirectoryPage from './pages/admin/OfficersDirectoryPage';
 import AIMonitoringPage from './pages/admin/AIMonitoringPage';
 import NotificationsPage from './pages/admin/NotificationsPage';
 
@@ -63,6 +64,7 @@ function AppRoutes() {
       <Route path="/admin/notifications" element={<NotificationsPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/admin/appeals" element={<AppealsManagementPage />} />
+      <Route path="/admin/officers" element={<OfficersDirectoryPage />} />
       <Route path="/admin/complaints/:id" element={<ComplaintDetailPage />} />
 
       {/* Specialized Dashboards */}

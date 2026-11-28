@@ -203,7 +203,7 @@ const NAVIGATION_SECTIONS = [
   {
     category: "ADMINISTRATION",
     items: [
-      { name: "Users & Roles",          label: "Users & Roles",          to: "/admin/dashboard",     Icon: UsersIcon },
+      { name: "Users & Roles",          label: "Officers & Roles",       to: "/admin/officers",      Icon: UsersIcon },
       { name: "Audit Logs & Security",  label: "Audit Logs & Security",  to: "/admin/ai-monitoring", Icon: SecurityIcon },
       { name: "Platform Settings",      label: "Platform Settings",      to: "/admin/ai-monitoring", Icon: SettingsIcon },
     ]
@@ -255,6 +255,7 @@ const Sidebar = () => {
     }
     if (path === "/admin/notifications" || path === "/notifications") return "Notifications & Alerts";
     if (path === "/admin/appeals") return "Appeals Management";
+    if (path === "/admin/officers") return "Users & Roles";
     if (path === "/admin/ai-monitoring") return "Live Monitoring";
     if (path === "/panchayat/dashboard") return "Complaints";
     if (path === "/track") return "Track Grievance";

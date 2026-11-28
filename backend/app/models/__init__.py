@@ -62,6 +62,12 @@ from app.models.grievance_lifecycle import (
     InterimUpdate,
     NotificationDeliveryLog,
 )
+from app.models.governance import (
+    Officer,
+    OfficerAssignment,
+    AppellateAuthority,
+    AppealReview,
+)
 
 __all__ = [
     "Village",
@@ -118,4 +124,8 @@ __all__ = [
     "AppealStatusHistory",
     "InterimUpdate",
     "NotificationDeliveryLog",
+    "Officer",
+    "OfficerAssignment",
+    "AppellateAuthority",
+    "AppealReview",
 ]

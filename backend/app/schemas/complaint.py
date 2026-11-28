@@ -37,6 +37,7 @@ class ComplaintOut(BaseModel):
     user_id: int
     village_id: Optional[int] = None
     department_id: Optional[int] = None
+    assigned_officer_id: Optional[int] = None
     category: str
     title: str
     description: str
@@ -51,6 +52,8 @@ class ComplaintOut(BaseModel):
     # Nested relations display
     citizen_name: Optional[str] = None
     department_name: Optional[str] = None
+    assigned_officer_name: Optional[str] = None
+    assigned_officer_designation: Optional[str] = None
     village_name: Optional[str] = None
     history: List[ComplaintStatusHistoryOut] = []
 
