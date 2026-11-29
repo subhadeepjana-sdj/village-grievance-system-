@@ -395,6 +395,12 @@ const Navbar = () => {
             ))}
           </div>
           <Link
+            to="/public-stats"
+            className="hidden md:inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#475569] hover:text-[#0047BA] rounded-full transition"
+          >
+            <span>Public Stats</span>
+          </Link>
+          <Link
             to="/help"
             className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#475569] hover:text-[#0047BA] rounded-full transition"
           >

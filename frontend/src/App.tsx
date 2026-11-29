@@ -32,6 +32,7 @@ import NotificationsPage from './pages/admin/NotificationsPage';
 import HelpCenterPage from './pages/HelpCenterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import PublicStatisticsPage from './pages/PublicStatisticsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -61,6 +62,7 @@ function AppRoutes() {
       <Route path="/help" element={<HelpCenterPage />} />
       <Route path="/faq" element={<HelpCenterPage />} />
       <Route path="/contact" element={<HelpCenterPage />} />
+      <Route path="/public-stats" element={<PublicStatisticsPage />} />
       
       {/* Functional Redressal & Knowledge Pages */}
       <Route path="/knowledge-base" element={<KnowledgeBasePage />} />

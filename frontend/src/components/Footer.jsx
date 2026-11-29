@@ -60,6 +60,9 @@ const Footer = () => {
             </h4>
             <ul className="space-y-1.5">
               <li>
+                <Link to="/public-stats" className="hover:text-[#153D32] transition">Public Disposal Statistics</Link>
+              </li>
+              <li>
                 <Link to="/research" className="hover:text-[#153D32] transition">Research Dashboard</Link>
               </li>
               <li>

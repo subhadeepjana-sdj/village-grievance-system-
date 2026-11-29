@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import GrievanceFeedbackSection from '../components/admin/GrievanceFeedbackSection';
+import OperationsAnalyticsPanel from '../components/admin/OperationsAnalyticsPanel';
 import { 
   Cpu, 
   Sparkles, 
@@ -334,6 +335,8 @@ const ResearchDashboard = () => {
           )}
         </div>
       )}
+
+      <OperationsAnalyticsPanel />
 
       <GrievanceFeedbackSection />
 
