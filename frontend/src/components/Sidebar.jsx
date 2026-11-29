@@ -459,6 +459,7 @@ const Sidebar = () => {
       }}>
         <button 
           onClick={() => { logout(); navigate("/login"); }}
+          aria-label="Sign out of portal"
           style={{
             display: "flex", alignItems: "center", gap: "10px",
             width: "100%", padding: "9px 14px",

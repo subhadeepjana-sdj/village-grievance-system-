@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import api from '../api/client';
+import { useToast } from '../context/ToastContext';
 import { 
   PlusCircle, 
   CheckCircle2, 
@@ -37,6 +38,16 @@ const CATEGORIES = [
   { id: 'Other', label: 'Other Inquiries', desc: 'General Gram Panchayat matters not covered above', icon: HelpCircle }
 ];
 
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+];
+
 const SubmitComplaintPage = () => {
   const [step, setStep] = useState(1);
   const [category, setCategory] = useState('Water Supply');
@@ -56,16 +67,31 @@ const SubmitComplaintPage = () => {
 
   const { i18n } = useTranslation();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const handleFileChange = (e) => {
     const selectedFile = e.target.files[0];
     if (selectedFile) {
+      if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
+        toast.error('File too large', 'Please attach files smaller than 5MB.');
+        setError('Attachment exceeds the 5MB size limit. Please choose a smaller file.');
+        return;
+      }
+
+      if (!ALLOWED_MIME_TYPES.includes(selectedFile.type)) {
+        toast.warning('Unsupported file type', 'Allowed formats: JPG, PNG, WEBP, PDF, DOCX.');
+        setError('Unsupported file type. Please upload a standard image or PDF.');
+        return;
+      }
+
+      setError('');
       setFile(selectedFile);
       if (selectedFile.type.startsWith('image/')) {
         setFilePreview(URL.createObjectURL(selectedFile));
       } else {
         setFilePreview(null);
       }
+      toast.info('File Attached', `${selectedFile.name} (${Math.round(selectedFile.size / 1024)} KB)`);
     }
   };
 
@@ -73,16 +99,22 @@ const SubmitComplaintPage = () => {
     e.preventDefault();
     if (step === 2) {
       if (!title.trim() || !description.trim()) {
-        setError('Please provide both a grievance summary title and detailed explanation.');
+        const msg = 'Please provide both a grievance summary title and detailed explanation.';
+        setError(msg);
+        toast.error('Missing details', msg);
         return;
       }
       if (description.trim().length < 20) {
-        setError('Please provide at least 20 characters describing the grievance.');
+        const msg = 'Please provide at least 20 characters describing the grievance.';
+        setError(msg);
+        toast.error('Description too short', msg);
         return;
       }
     }
     if (step === 3 && !location.trim()) {
-      setError('Please provide a specific street, landmark, or location.');
+      const msg = 'Please provide a specific street, landmark, or location.';
+      setError(msg);
+      toast.error('Missing location', msg);
       return;
     }
     if (step === 4) {
@@ -93,7 +125,13 @@ const SubmitComplaintPage = () => {
           description: description.trim(),
           location: `${ward}, ${location.trim()}`,
         })
-        .then((res) => setDuplicateWarnings(res.data?.matches || []))
+        .then((res) => {
+          const matches = res.data?.matches || [];
+          setDuplicateWarnings(matches);
+          if (matches.length > 0) {
+            toast.warning('Potential Duplicate', `Found ${matches.length} similar existing grievance(s) in this ward.`);
+          }
+        })
         .catch(() => setDuplicateWarnings([]));
     }
     setError('');
@@ -130,8 +168,11 @@ const SubmitComplaintPage = () => {
 
       setSubmittedComplaint(res.data);
       setStep(6); // Step 6: Confirmation Screen
+      toast.success('Grievance Lodged', `Assigned tracking ID: ${res.data.complaint_number}`);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to submit grievance. Please try again.');
+      const msg = err.response?.data?.detail || 'Failed to submit grievance. Please try again.';
+      setError(msg);
+      toast.error('Submission Failed', msg);
     } finally {
       setLoading(false);
     }
@@ -140,6 +181,7 @@ const SubmitComplaintPage = () => {
   const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text);
     setCopied(true);
+    toast.success('Copied to Clipboard', text);
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -184,7 +226,7 @@ const SubmitComplaintPage = () => {
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs flex items-center gap-2">
+        <div role="alert" className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -261,42 +303,44 @@ const SubmitComplaintPage = () => {
 
             <div className="space-y-3 pt-2">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-[#17221F] block">
+                <label htmlFor="complaint-title" className="text-xs font-bold text-[#17221F] block">
                   Title / Issue Summary *
                 </label>
                 <input
+                  id="complaint-title"
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Dirty Brown Tap Water from Main Overhead Pipe in Ward 4"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#153D32]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#0047BA]"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <label className="font-bold text-[#17221F]">
+                  <label htmlFor="complaint-desc" className="font-bold text-[#17221F]">
                     Detailed Explanation *
                   </label>
-                  <span className="text-[#69736D] text-[11px]">
-                    {description.length} characters (min 20)
+                  <span className={`text-[11px] font-medium ${description.trim().length >= 20 ? 'text-emerald-700' : 'text-[#69736D]'}`}>
+                    {description.length} characters (min 20) {description.trim().length >= 20 && '✓'}
                   </span>
                 </div>
                 <textarea
+                  id="complaint-desc"
                   required
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Explain when the problem started, how many households are affected, and any previous attempts made..."
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#153D32] leading-relaxed"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#0047BA] leading-relaxed"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-[#17221F] block">
+                <span className="text-xs font-bold text-[#17221F] block">
                   Severity / Urgency Level
-                </label>
+                </span>
                 <div className="grid grid-cols-3 gap-2">
                   {['LOW', 'MEDIUM', 'HIGH'].map((p) => (
                     <button
@@ -350,13 +394,14 @@ const SubmitComplaintPage = () => {
 
             <div className="space-y-3 pt-2">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-[#17221F] block">
+                <label htmlFor="complaint-ward" className="text-xs font-bold text-[#17221F] block">
                   Panchayat Ward
                 </label>
                 <select
+                  id="complaint-ward"
                   value={ward}
                   onChange={(e) => setWard(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#153D32]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#0047BA]"
                 >
                   <option value="Ward 01">Ward 01 (North Para & Station Road)</option>
                   <option value="Ward 02">Ward 02 (Primary School & Hospital Lane)</option>
@@ -367,18 +412,19 @@ const SubmitComplaintPage = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-[#17221F] block">
+                <label htmlFor="complaint-street" className="text-xs font-bold text-[#17221F] block">
                   Street, House Number, or Landmark *
                 </label>
                 <div className="relative">
                   <MapPin className="w-4 h-4 text-[#69736D] absolute left-3 top-3" />
                   <input
+                    id="complaint-street"
                     type="text"
                     required
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     placeholder="e.g. Opposite Kali Mandir, near House 42 / Pole 18"
-                    className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#153D32]"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#E5E7DF] text-xs bg-[#FFFFFF] text-[#17221F] focus:outline-none focus:ring-2 focus:ring-[#0047BA]"
                   />
                 </div>
               </div>
@@ -417,16 +463,20 @@ const SubmitComplaintPage = () => {
             </div>
 
             <div className="pt-2">
-              <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[#E5E7DF] hover:border-[#153D32] rounded-2xl bg-[#F7F6F0] cursor-pointer transition">
+              <label 
+                htmlFor="complaint-file-upload" 
+                className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[#E5E7DF] hover:border-[#0047BA] rounded-2xl bg-[#F7F6F0] cursor-pointer transition"
+              >
                 <input
+                  id="complaint-file-upload"
                   type="file"
-                  accept="image/*,.pdf,.doc,.docx"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
                   onChange={handleFileChange}
                   className="hidden"
                 />
-                <Camera className="w-8 h-8 text-[#153D32] mb-2" />
+                <Camera className="w-8 h-8 text-[#0047BA] mb-2" />
                 <span className="text-xs font-bold text-[#17221F]">Click to upload photograph or document</span>
-                <span className="text-[11px] text-[#69736D] mt-0.5">PNG, JPG, PDF up to 10MB</span>
+                <span className="text-[11px] text-[#69736D] mt-0.5">PNG, JPG, WEBP, PDF up to 5MB</span>
               </label>
 
               {file && (
@@ -440,6 +490,7 @@ const SubmitComplaintPage = () => {
                     type="button"
                     onClick={() => { setFile(null); setFilePreview(null); }}
                     className="text-xs text-[#991B1B] font-bold hover:underline"
+                    aria-label="Remove uploaded attachment"
                   >
                     Remove
                   </button>
@@ -588,7 +639,7 @@ const SubmitComplaintPage = () => {
                   type="button"
                   onClick={() => copyToClipboard(submittedComplaint.complaint_number)}
                   className="p-1.5 rounded-md hover:bg-[#FFFFFF] text-[#69736D] hover:text-[#17221F] border border-transparent hover:border-[#E5E7DF] transition"
-                  title="Copy Tracking ID"
+                  aria-label="Copy Tracking ID"
                 >
                   {copied ? <Check className="w-4 h-4 text-[#065F46]" /> : <Copy className="w-4 h-4" />}
                 </button>

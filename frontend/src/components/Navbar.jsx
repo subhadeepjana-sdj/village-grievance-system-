@@ -168,6 +168,7 @@ const Navbar = () => {
             to={user.role === 'CITIZEN' ? '/citizen/notifications' : '/admin/notifications'} 
             className="relative p-2 rounded-full text-[#1A202C] hover:text-[#0047BA] hover:bg-white/80 transition"
             title={`${alertCount} Unread Notifications`}
+            aria-label={`${alertCount} unread notifications`}
           >
             <Bell className="w-5 h-5" />
             {alertCount > 0 && (
@@ -185,6 +186,7 @@ const Navbar = () => {
                 key={code}
                 type="button"
                 onClick={() => setPortalLanguage(code)}
+                aria-label={`Switch portal language to ${code.toUpperCase()}`}
                 className={`px-1.5 py-0.5 rounded cursor-pointer uppercase ${
                   activeLang === code ? 'bg-[#0047BA] text-white' : 'hover:text-[#0047BA]'
                 }`}
@@ -198,6 +200,7 @@ const Navbar = () => {
             to="/help"
             className="p-2 rounded-full text-[#1A202C] hover:text-[#0047BA] hover:bg-white/80 transition"
             title="Help, FAQs & Contacts"
+            aria-label="Help Center, FAQs, and Contacts"
           >
             <HelpCircle className="w-5 h-5" />
           </Link>
@@ -207,6 +210,7 @@ const Navbar = () => {
             to={user.role === 'CITIZEN' ? '/citizen/profile' : '/admin/ai-monitoring'} 
             className="p-2 rounded-full text-[#1A202C] hover:text-[#0047BA] hover:bg-white/80 transition"
             title="Settings"
+            aria-label="Settings and System Monitoring"
           >
             <Settings className="w-5 h-5" />
           </Link>
@@ -218,6 +222,7 @@ const Navbar = () => {
               onClick={() => setProfileMenuOpen((prev) => !prev)}
               aria-expanded={profileMenuOpen}
               aria-haspopup="menu"
+              aria-label="User profile and role menu"
               className="flex items-center gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/80 focus:outline-none focus:ring-2 focus:ring-[#0047BA]/30 transition cursor-pointer"
             >
               <div className="w-9 h-9 rounded-full ring-2 ring-white shadow-xs bg-[#0047BA] text-white font-bold text-xs flex items-center justify-center shrink-0">

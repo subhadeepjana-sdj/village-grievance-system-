@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   BellRing,
   Clock,
-  CheckCircle2,
-  AlertTriangle,
   MessageSquarePlus,
   FileText,
   Scale,
@@ -14,7 +12,6 @@ import {
   Upload,
   Paperclip,
   ArrowRightLeft,
-  ShieldAlert,
   Calendar,
   Building2,
   MapPin,
@@ -24,11 +21,18 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import api from '../api/client';
 import { complaintService } from '../services/complaintService';
 import grievanceLifecycleService from '../services/grievanceLifecycleService';
 import governanceService from '../services/governanceService';
 import operationsService from '../services/operationsService';
+
+import ComplaintRemindersTab from '../components/complaints/tabs/ComplaintRemindersTab';
+import ComplaintClarificationsTab from '../components/complaints/tabs/ComplaintClarificationsTab';
+import ComplaintResolutionTab from '../components/complaints/tabs/ComplaintResolutionTab';
+import ComplaintFeedbackTab from '../components/complaints/tabs/ComplaintFeedbackTab';
+import ComplaintAppealsTab from '../components/complaints/tabs/ComplaintAppealsTab';
 
 const API_ORIGIN =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/api\/?$/, '') ||
@@ -51,6 +55,7 @@ export const ComplaintDetailPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast = useToast();
 
   const initialTab = searchParams.get('tab') || 'overview';
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -180,7 +185,16 @@ export const ComplaintDetailPage = () => {
     loadAll();
   }, [id]);
 
-  const showMessage = (type, text) => setBanner({ type, text });
+  const showMessage = (type, text) => {
+    setBanner({ type, text });
+    if (type === 'success') {
+      toast.success(text);
+    } else if (type === 'error') {
+      toast.error(text);
+    } else {
+      toast.info(text);
+    }
+  };
 
   const handleAssignOfficer = async (e) => {
     e.preventDefault();
@@ -997,556 +1011,110 @@ export const ComplaintDetailPage = () => {
 
       {/* TAB 2: REMINDERS */}
       {activeTab === 'reminders' && (
-        <div className="gis-card p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-black text-[#1A202C]">Grievance Reminders</h2>
-              <p className="text-xs text-[#64748B]">
-                {lastReminder
-                  ? `Last reminder sent: ${new Date(lastReminder.created_at).toLocaleString()}`
-                  : 'No reminders have been sent yet.'}
-              </p>
-            </div>
-          </div>
-
-          {isCitizen && !isResolvedOrClosed && (
-            <form onSubmit={handleSendReminder} className="p-4 rounded-xl bg-[#F8FAFC] border border-[#EAEEF4] space-y-3">
-              <label className="text-xs font-bold text-[#1A202C] block">
-                Send Follow-Up Reminder to Responsible Official
-              </label>
-              <textarea
-                rows={2}
-                value={reminderMsg}
-                onChange={(e) => setReminderMsg(e.target.value)}
-                placeholder="Optional note regarding urgency or delay..."
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs"
-              />
-              <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2 !px-4">
-                <BellRing className="w-3.5 h-3.5" /> {busy ? 'Sending...' : 'Submit Reminder'}
-              </button>
-            </form>
-          )}
-
-          {reminders.length === 0 ? (
-            <p className="text-xs text-[#64748B]">No reminder history for this complaint.</p>
-          ) : (
-            <div className="space-y-3">
-              {reminders.map((r) => (
-                <div key={r.id} className="p-4 rounded-xl border border-[#EAEEF4] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-[#0047BA]">Reminder #{r.reminder_number}</span>
-                      <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                          r.status === 'ACKNOWLEDGED'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {r.status}
-                      </span>
-                      <span className="text-[#94A3B8]">{new Date(r.created_at).toLocaleString()}</span>
-                    </div>
-                    {r.message && <p className="text-[#1A202C]">{r.message}</p>}
-                    {r.acknowledgement_note && (
-                      <p className="text-emerald-800 font-medium">Official Ack: {r.acknowledgement_note}</p>
-                    )}
-                  </div>
-
-                  {isStaffOrOfficial && r.status !== 'ACKNOWLEDGED' && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <input
-                        type="text"
-                        placeholder="Ack note..."
-                        value={ackNotes[r.id] || ''}
-                        onChange={(e) => setAckNotes((p) => ({ ...p, [r.id]: e.target.value }))}
-                        className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs"
-                      />
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleAckReminder(r.id)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
-                      >
-                        Acknowledge
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ComplaintRemindersTab
+          reminders={reminders}
+          lastReminder={lastReminder}
+          isCitizen={isCitizen}
+          isResolvedOrClosed={isResolvedOrClosed}
+          isStaffOrOfficial={isStaffOrOfficial}
+          reminderMsg={reminderMsg}
+          setReminderMsg={setReminderMsg}
+          busy={busy}
+          handleSendReminder={handleSendReminder}
+          ackNotes={ackNotes}
+          setAckNotes={setAckNotes}
+          handleAckReminder={handleAckReminder}
+        />
       )}
 
       {/* TAB 3: CLARIFICATIONS */}
       {activeTab === 'clarifications' && (
-        <div className="space-y-5">
-          {isStaffOrOfficial && (
-            <form onSubmit={handleRequestClarification} className="gis-card p-6 space-y-3">
-              <h2 className="text-sm font-black text-[#1A202C] flex items-center gap-2">
-                <MessageSquarePlus className="w-4 h-4 text-[#0047BA]" /> Request Clarification from Citizen
-              </h2>
-              <textarea
-                required
-                rows={3}
-                value={reqClarifyMsg}
-                onChange={(e) => setReqClarifyMsg(e.target.value)}
-                placeholder="Specify what additional information or verification is needed..."
-                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  value={reqClarifyDocsNote}
-                  onChange={(e) => setReqClarifyDocsNote(e.target.value)}
-                  placeholder="Requested supporting document details (optional)"
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-                />
-                <input
-                  type="datetime-local"
-                  value={reqClarifyDueDate}
-                  onChange={(e) => setReqClarifyDueDate(e.target.value)}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-                />
-              </div>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A202C] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={reqClarifyRequiresDoc}
-                  onChange={(e) => setReqClarifyRequiresDoc(e.target.checked)}
-                />
-                Require supporting document upload from citizen
-              </label>
-              <div>
-                <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2 !px-4">
-                  Send Clarification Request
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="gis-card p-6 space-y-4">
-            <h2 className="text-sm font-black text-[#1A202C]">Clarification Thread ({clarifications.length})</h2>
-            {clarifications.length === 0 ? (
-              <p className="text-xs text-[#64748B]">No clarification requests have been issued on this grievance.</p>
-            ) : (
-              clarifications.map((clar) => (
-                <div key={clar.id} className="p-4 rounded-xl border border-[#EAEEF4] bg-[#F8FAFC] space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#0047BA]">
-                      Requested by {clar.requested_by_name || 'Official'}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {clar.due_date && (
-                        <span className="text-amber-800 font-semibold">
-                          Due: {new Date(clar.due_date).toLocaleDateString()}
-                        </span>
-                      )}
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                          clar.status === 'OPEN' ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-700'
-                        }`}
-                      >
-                        {clar.status}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-[#1A202C] font-medium">{clar.message}</p>
-                  {clar.requested_documents_note && (
-                    <p className="text-xs text-[#475569]">
-                      <span className="font-bold">Requested Documents:</span> {clar.requested_documents_note}
-                    </p>
-                  )}
-
-                  {(clar.responses || []).map((resp) => (
-                    <div key={resp.id} className="p-3 rounded-lg bg-white border border-[#E2E8F0] text-xs space-y-1">
-                      <div className="flex items-center justify-between text-[11px] text-[#64748B]">
-                        <span className="font-bold text-[#1A202C]">Response by {resp.citizen_name || 'Citizen'}</span>
-                        <span>{new Date(resp.created_at).toLocaleString()}</span>
-                      </div>
-                      <p className="text-[#1A202C]">{resp.response_text}</p>
-                      {resp.attachment_path && (
-                        <a
-                          href={`${API_ORIGIN}${resp.attachment_path}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#0047BA] font-bold hover:underline"
-                        >
-                          <Paperclip className="w-3 h-3" /> {resp.attachment_name || 'Attached Document'}
-                        </a>
-                      )}
-                    </div>
-                  ))}
-
-                  {isCitizen && clar.status === 'OPEN' && (
-                    <div className="p-3 rounded-lg bg-white border border-purple-200 space-y-2">
-                      <textarea
-                        rows={2}
-                        value={clarifyReplies[clar.id] || ''}
-                        onChange={(e) => setClarifyReplies((p) => ({ ...p, [clar.id]: e.target.value }))}
-                        placeholder="Type your response to this clarification request..."
-                        className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs"
-                      />
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0047BA] cursor-pointer">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>{clarifyFiles[clar.id]?.name || 'Upload Supporting Proof'}</span>
-                          <input
-                            type="file"
-                            className="hidden"
-                            onChange={(e) =>
-                              setClarifyFiles((p) => ({ ...p, [clar.id]: e.target.files?.[0] || null }))
-                            }
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleClarificationReply(clar.id)}
-                          className="btn-gis-primary text-xs !py-1.5 !px-3.5"
-                        >
-                          <Send className="w-3 h-3" /> Submit Response
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        <ComplaintClarificationsTab
+          clarifications={clarifications}
+          isStaffOrOfficial={isStaffOrOfficial}
+          isCitizen={isCitizen}
+          reqClarifyMsg={reqClarifyMsg}
+          setReqClarifyMsg={setReqClarifyMsg}
+          reqClarifyDocsNote={reqClarifyDocsNote}
+          setReqClarifyDocsNote={setReqClarifyDocsNote}
+          reqClarifyDueDate={reqClarifyDueDate}
+          setReqClarifyDueDate={setReqClarifyDueDate}
+          reqClarifyRequiresDoc={reqClarifyRequiresDoc}
+          setReqClarifyRequiresDoc={setReqClarifyRequiresDoc}
+          busy={busy}
+          handleRequestClarification={handleRequestClarification}
+          clarifyReplies={clarifyReplies}
+          setClarifyReplies={setClarifyReplies}
+          clarifyFiles={clarifyFiles}
+          setClarifyFiles={setClarifyFiles}
+          handleClarificationReply={handleClarificationReply}
+          apiOrigin={API_ORIGIN}
+        />
       )}
 
       {/* TAB 4: RESOLUTION REPORT (ATR) */}
       {activeTab === 'resolution' && (
-        <div className="space-y-5">
-          {resolutionReport ? (
-            <div className="gis-card p-6 space-y-4 border-l-4 border-l-emerald-600">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-2 text-emerald-700 font-black text-sm">
-                  <FileText className="w-4 h-4" /> Official Action Taken Report (ATR)
-                </div>
-                <span className="text-xs text-[#64748B]">
-                  Submitted {new Date(resolutionReport.resolution_date).toLocaleString()}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[#F8FAFC] p-3.5 rounded-xl border border-[#EAEEF4]">
-                <div>
-                  <span className="text-[#64748B] block">Submitting Official</span>
-                  <span className="font-bold text-[#1A202C]">{resolutionReport.officer_name}</span>
-                </div>
-                <div>
-                  <span className="text-[#64748B] block">Designation / Department</span>
-                  <span className="font-bold text-[#1A202C]">
-                    {resolutionReport.officer_designation} — {resolutionReport.department_name || complaint.department_name}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div>
-                  <h4 className="font-bold text-[#64748B] uppercase text-[11px]">Investigation Findings</h4>
-                  <p className="text-[#1A202C] mt-0.5 whitespace-pre-wrap">{resolutionReport.investigation_details}</p>
-                </div>
-                <div>
-                  <h4 className="font-bold text-[#64748B] uppercase text-[11px]">Action Taken Summary</h4>
-                  <p className="text-[#1A202C] mt-0.5 whitespace-pre-wrap">{resolutionReport.action_taken_report}</p>
-                </div>
-                <div>
-                  <h4 className="font-bold text-[#64748B] uppercase text-[11px]">Final Resolution Explanation</h4>
-                  <p className="text-[#1A202C] mt-0.5 whitespace-pre-wrap">{resolutionReport.resolution_explanation}</p>
-                </div>
-              </div>
-
-              {resolutionReport.supporting_doc_path && (
-                <a
-                  href={`${API_ORIGIN}${resolutionReport.supporting_doc_path}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0047BA] hover:underline"
-                >
-                  <Paperclip className="w-3.5 h-3.5" />
-                  {resolutionReport.supporting_doc_name || 'Download Supporting Completion Proof'}
-                </a>
-              )}
-            </div>
-          ) : (
-            <div className="gis-card p-6 text-xs text-[#64748B]">
-              No official Resolution Report (Action Taken Report) has been submitted yet. Complaints require an ATR before closure.
-            </div>
-          )}
-
-          {isStaffOrOfficial && (
-            <form onSubmit={handleSubmitATR} className="gis-card p-6 space-y-3">
-              <h2 className="text-sm font-black text-[#1A202C]">Submit Action Taken Report (ATR)</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  value={atrDesignation}
-                  onChange={(e) => setAtrDesignation(e.target.value)}
-                  placeholder="Officer Designation (e.g. Junior Engineer)"
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-                />
-                <label className="rounded-xl border border-dashed border-[#CBD5E1] px-3 py-2 text-xs font-semibold text-[#0047BA] flex items-center gap-2 cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{atrFile?.name || 'Attach Completion Proof / Photo (optional)'}</span>
-                  <input
-                    type="file"
-                    className="hidden"
-                    onChange={(e) => setAtrFile(e.target.files?.[0] || null)}
-                  />
-                </label>
-              </div>
-              <textarea
-                required
-                rows={2}
-                value={atrInvestigation}
-                onChange={(e) => setAtrInvestigation(e.target.value)}
-                placeholder="Field investigation details & verification summary *"
-                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-              />
-              <textarea
-                required
-                rows={2}
-                value={atrActionTaken}
-                onChange={(e) => setAtrActionTaken(e.target.value)}
-                placeholder="Action Taken Report (repairs, field work, directives issued) *"
-                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-              />
-              <input
-                type="text"
-                value={atrActionsPerformed}
-                onChange={(e) => setAtrActionsPerformed(e.target.value)}
-                placeholder="Concrete actions performed checklist (optional)"
-                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-              />
-              <textarea
-                rows={2}
-                value={atrExplanation}
-                onChange={(e) => setAtrExplanation(e.target.value)}
-                placeholder="Plain-language resolution explanation for citizen *"
-                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-              />
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1A202C] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={atrMarkResolved}
-                  onChange={(e) => setAtrMarkResolved(e.target.checked)}
-                />
-                Immediately mark grievance as RESOLVED upon saving ATR
-              </label>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2 !px-4">
-                  Save Resolution Report
-                </button>
-
-                {!isResolvedOrClosed && user?.role === 'ADMIN' && (
-                  <div className="flex flex-wrap items-center gap-2 border-l border-[#EAEEF4] pl-3">
-                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={waiveAtr}
-                        onChange={(e) => setWaiveAtr(e.target.checked)}
-                      />
-                      Admin Exception Override
-                    </label>
-                    {waiveAtr && (
-                      <input
-                        type="text"
-                        value={waiveReason}
-                        onChange={(e) => setWaiveReason(e.target.value)}
-                        placeholder="Mandatory waiver reason..."
-                        className="rounded-lg border border-amber-300 px-2.5 py-1 text-xs"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleResolveStatus}
-                      className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-bold text-[#1A202C] hover:bg-[#F8FAFC] cursor-pointer"
-                    >
-                      Mark Resolved Direct
-                    </button>
-                  </div>
-                )}
-              </div>
-            </form>
-          )}
-        </div>
+        <ComplaintResolutionTab
+          resolutionReport={resolutionReport}
+          complaint={complaint}
+          isStaffOrOfficial={isStaffOrOfficial}
+          isResolvedOrClosed={isResolvedOrClosed}
+          user={user}
+          atrDesignation={atrDesignation}
+          setAtrDesignation={setAtrDesignation}
+          atrFile={atrFile}
+          setAtrFile={setAtrFile}
+          atrInvestigation={atrInvestigation}
+          setAtrInvestigation={setAtrInvestigation}
+          atrActionTaken={atrActionTaken}
+          setAtrActionTaken={setAtrActionTaken}
+          atrActionsPerformed={atrActionsPerformed}
+          setAtrActionsPerformed={setAtrActionsPerformed}
+          atrExplanation={atrExplanation}
+          setAtrExplanation={setAtrExplanation}
+          atrMarkResolved={atrMarkResolved}
+          setAtrMarkResolved={setAtrMarkResolved}
+          waiveAtr={waiveAtr}
+          setWaiveAtr={setWaiveAtr}
+          waiveReason={waiveReason}
+          setWaiveReason={setWaiveReason}
+          busy={busy}
+          handleSubmitATR={handleSubmitATR}
+          handleResolveStatus={handleResolveStatus}
+          apiOrigin={API_ORIGIN}
+        />
       )}
 
       {/* TAB 5: GRIEVANCE FEEDBACK */}
       {activeTab === 'feedback' && (
-        <div className="gis-card p-6 space-y-4">
-          <h2 className="text-sm font-black text-[#1A202C]">Grievance Satisfaction Feedback</h2>
-          {feedback ? (
-            <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#EAEEF4] space-y-2 text-xs">
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <Star
-                    key={star}
-                    className={`w-4 h-4 ${star <= feedback.rating ? 'text-amber-400 fill-amber-400' : 'text-slate-200'}`}
-                  />
-                ))}
-                <span className="ml-2 font-black">{feedback.rating}/5</span>
-              </div>
-              <p className="font-bold">
-                Issue Actually Resolved: {feedback.is_issue_resolved ? 'Yes' : 'No (Flagged Negative)'}
-              </p>
-              {feedback.comment && <p className="text-[#475569]">{feedback.comment}</p>}
-              {feedback.admin_review_note && (
-                <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900">
-                  <span className="font-bold">Admin Review:</span> {feedback.admin_review_note}
-                </div>
-              )}
-            </div>
-          ) : !isResolvedOrClosed ? (
-            <p className="text-xs text-[#64748B]">
-              Feedback and satisfaction ratings become available once the complaint is marked Resolved or Closed.
-            </p>
-          ) : isCitizen ? (
-            <form onSubmit={handleSubmitFeedback} className="space-y-4 max-w-xl">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[#1A202C] block">Rate Resolution Quality (1–5 Stars)</label>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => setRating(num)}
-                      className="p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
-                    >
-                      <Star
-                        className={`w-6 h-6 ${num <= rating ? 'text-amber-400 fill-amber-400' : 'text-slate-300'}`}
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[#1A202C] block">Was the issue actually resolved on the ground?</label>
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIssueResolved(true)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                      issueResolved ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white border-[#E2E8F0]'
-                    }`}
-                  >
-                    Yes, Issue Resolved
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIssueResolved(false)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                      !issueResolved ? 'bg-red-600 text-white border-red-600' : 'bg-white border-[#E2E8F0]'
-                    }`}
-                  >
-                    No, Issue Persists
-                  </button>
-                </div>
-              </div>
-
-              <textarea
-                rows={3}
-                value={feedbackComment}
-                onChange={(e) => setFeedbackComment(e.target.value)}
-                placeholder="Share your feedback about responsiveness and resolution quality..."
-                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-              />
-
-              <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2.5 !px-5">
-                Submit Grievance Feedback
-              </button>
-            </form>
-          ) : (
-            <p className="text-xs text-[#64748B]">Citizen has not submitted satisfaction feedback yet.</p>
-          )}
-        </div>
+        <ComplaintFeedbackTab
+          feedback={feedback}
+          isResolvedOrClosed={isResolvedOrClosed}
+          isCitizen={isCitizen}
+          rating={rating}
+          setRating={setRating}
+          issueResolved={issueResolved}
+          setIssueResolved={setIssueResolved}
+          feedbackComment={feedbackComment}
+          setFeedbackComment={setFeedbackComment}
+          busy={busy}
+          handleSubmitFeedback={handleSubmitFeedback}
+        />
       )}
 
       {/* TAB 6: APPEALS */}
       {activeTab === 'appeals' && (
-        <div className="space-y-5">
-          {isCitizen && canAppeal && (
-            <form onSubmit={handleSubmitAppeal} className="gis-card p-6 space-y-3">
-              <h2 className="text-sm font-black text-[#1A202C] flex items-center gap-2">
-                <Scale className="w-4 h-4 text-[#0047BA]" /> File an Official Appeal
-              </h2>
-              <p className="text-xs text-[#64748B]">
-                Filing an appeal creates an independent appellate case while preserving your original complaint and Action Taken Report.
-              </p>
-              <textarea
-                required
-                minLength={10}
-                rows={3}
-                value={appealReason}
-                onChange={(e) => setAppealReason(e.target.value)}
-                placeholder="Explain clearly why the resolution is unsatisfactory or incomplete (min 10 chars)..."
-                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0047BA] cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{appealFile?.name || 'Attach Appeal Evidence (optional)'}</span>
-                  <input
-                    type="file"
-                    className="hidden"
-                    onChange={(e) => setAppealFile(e.target.files?.[0] || null)}
-                  />
-                </label>
-                <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2 !px-4">
-                  Submit Appeal
-                </button>
-              </div>
-            </form>
-          )}
-
-          {isCitizen && !canAppeal && (
-            <div className="gis-card p-5 text-xs text-[#64748B]">
-              Appeals can be filed once a complaint has reached Resolved, Closed, or Rejected status.
-            </div>
-          )}
-
-          <div className="gis-card p-6 space-y-3">
-            <h2 className="text-sm font-black text-[#1A202C]">Filed Appeals ({appeals.length})</h2>
-            {appeals.length === 0 ? (
-              <p className="text-xs text-[#64748B]">No appeals filed for this grievance.</p>
-            ) : (
-              appeals.map((a) => (
-                <div key={a.id} className="p-4 rounded-xl border border-[#EAEEF4] bg-[#F8FAFC] space-y-1.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono font-bold text-[#0047BA]">{a.appeal_number}</span>
-                    <span className="font-bold px-2.5 py-0.5 rounded-full bg-white border border-[#E2E8F0]">
-                      {a.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                  <p className="text-[#1A202C]">{a.reason}</p>
-                  {a.assigned_officer_name && (
-                    <p className="text-[#475569] font-semibold">
-                      Reviewing Appellate Authority: <span className="text-[#1A202C]">{a.assigned_officer_name}</span>{' '}
-                      <span className="ml-1 inline-block px-2 py-0.5 rounded bg-blue-50 text-[#0047BA] text-[10px]">
-                        Conflict-Checked
-                      </span>
-                    </p>
-                  )}
-                  {a.decision_reason && (
-                    <p className="text-emerald-800 font-semibold">Decision Reason: {a.decision_reason}</p>
-                  )}
-                  <Link
-                    to={isCitizen ? '/citizen/appeals' : '/admin/appeals'}
-                    className="inline-block font-bold text-[#0047BA] hover:underline pt-1"
-                  >
-                    Open Full Appeal Timeline →
-                  </Link>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        <ComplaintAppealsTab
+          appeals={appeals}
+          canAppeal={canAppeal}
+          isCitizen={isCitizen}
+          appealReason={appealReason}
+          setAppealReason={setAppealReason}
+          appealFile={appealFile}
+          setAppealFile={setAppealFile}
+          busy={busy}
+          handleSubmitAppeal={handleSubmitAppeal}
+        />
       )}
     </div>
   );
