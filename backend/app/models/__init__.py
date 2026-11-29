@@ -67,6 +67,11 @@ from app.models.governance import (
     OfficerAssignment,
     AppellateAuthority,
     AppealReview,
+    RoutingRule,
+    ComplaintTransfer,
+    EscalationRule,
+    ComplaintEscalation,
+    BackgroundJobRun,
 )
 
 __all__ = [
@@ -128,4 +133,9 @@ __all__ = [
     "OfficerAssignment",
     "AppellateAuthority",
     "AppealReview",
+    "RoutingRule",
+    "ComplaintTransfer",
+    "EscalationRule",
+    "ComplaintEscalation",
+    "BackgroundJobRun",
 ]

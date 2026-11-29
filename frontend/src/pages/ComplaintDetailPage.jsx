@@ -20,12 +20,15 @@ import {
   MapPin,
   RefreshCw,
   UserCheck,
+  Sparkles,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
 import { complaintService } from '../services/complaintService';
 import grievanceLifecycleService from '../services/grievanceLifecycleService';
 import governanceService from '../services/governanceService';
+import operationsService from '../services/operationsService';
 
 const API_ORIGIN =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/api\/?$/, '') ||
@@ -64,6 +67,15 @@ export const ComplaintDetailPage = () => {
   const [directoryOfficers, setDirectoryOfficers] = useState([]);
   const [assignOfficerId, setAssignOfficerId] = useState('');
   const [assignOfficerReason, setAssignOfficerReason] = useState('');
+
+  // Phase 2: Auto-Routing Recommendations, Transfers & Escalations
+  const [routingRecommendations, setRoutingRecommendations] = useState([]);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [transfers, setTransfers] = useState([]);
+  const [escalations, setEscalations] = useState([]);
+  const [escLevel, setEscLevel] = useState(1);
+  const [escOfficerId, setEscOfficerId] = useState('');
+  const [escReason, setEscReason] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
@@ -116,7 +128,7 @@ export const ComplaintDetailPage = () => {
       setComplaint(comp);
       const cid = comp.id || id;
 
-      const [remRes, clarRes, intRes, atrRes, fbRes, deptsRes, asnRes] = await Promise.allSettled([
+      const [remRes, clarRes, intRes, atrRes, fbRes, deptsRes, asnRes, trfRes, escRes] = await Promise.allSettled([
         grievanceLifecycleService.getComplaintReminders(cid),
         grievanceLifecycleService.getComplaintClarifications(cid),
         grievanceLifecycleService.getInterimUpdates(cid),
@@ -124,6 +136,8 @@ export const ComplaintDetailPage = () => {
         grievanceLifecycleService.getComplaintFeedback(cid),
         api.get('/departments'),
         governanceService.getComplaintAssignments(cid),
+        operationsService.listTransfers(cid),
+        operationsService.listComplaintEscalations(cid),
       ]);
 
       if (remRes.status === 'fulfilled') setReminders(remRes.value || []);
@@ -133,10 +147,16 @@ export const ComplaintDetailPage = () => {
       if (fbRes.status === 'fulfilled') setFeedback(fbRes.value || null);
       if (deptsRes.status === 'fulfilled') setDepartments(deptsRes.value?.data || []);
       if (asnRes.status === 'fulfilled') setAssignments(asnRes.value || []);
+      if (trfRes.status === 'fulfilled') setTransfers(trfRes.value || []);
+      if (escRes.status === 'fulfilled') setEscalations(escRes.value || []);
 
       if (isStaffOrOfficial) {
-        const offList = await governanceService.listOfficers({ is_active: true }).catch(() => []);
+        const [offList, recList] = await Promise.all([
+          governanceService.listOfficers({ is_active: true }).catch(() => []),
+          operationsService.recommendRouting(cid).catch(() => []),
+        ]);
         setDirectoryOfficers(offList || []);
+        setRoutingRecommendations(recList || []);
       }
 
       if (isCitizen) {
@@ -293,6 +313,52 @@ export const ComplaintDetailPage = () => {
       await loadAll();
     } catch (err) {
       showMessage('error', err?.response?.data?.detail || 'Transfer failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApplyRouting = async (rec, isOverride = false) => {
+    const reasonText = isOverride
+      ? overrideReason.trim() || `Manual routing override to ${rec.department_name}`
+      : `Accepted rule recommendation${rec.rule_name ? ` (${rec.rule_name})` : ''}`;
+    setBusy(true);
+    try {
+      await operationsService.applyRouting(complaint.id, {
+        department_id: rec.department_id,
+        officer_id: rec.officer_id || null,
+        is_override: isOverride,
+        reason: reasonText,
+      });
+      setOverrideReason('');
+      showMessage('success', `Routed to ${rec.department_name}${rec.officer_name ? ` (${rec.officer_name})` : ''}.`);
+      await loadAll();
+    } catch (err) {
+      showMessage('error', err?.response?.data?.detail || 'Could not apply routing decision.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleManualEscalate = async (e) => {
+    e.preventDefault();
+    if (!escReason.trim()) {
+      showMessage('error', 'Provide an escalation reason.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await operationsService.manualEscalate(complaint.id, {
+        level: Number(escLevel),
+        escalate_to_officer_id: escOfficerId ? Number(escOfficerId) : null,
+        reason: escReason.trim(),
+      });
+      setEscReason('');
+      setEscOfficerId('');
+      showMessage('success', `Complaint escalated to Tier ${escLevel} with audit trail.`);
+      await loadAll();
+    } catch (err) {
+      showMessage('error', err?.response?.data?.detail || 'Escalation failed.');
     } finally {
       setBusy(false);
     }
@@ -724,6 +790,64 @@ export const ComplaintDetailPage = () => {
               )}
             </div>
 
+            {isStaffOrOfficial && routingRecommendations.length > 0 && (
+              <div className="gis-card p-6 space-y-3 border-l-4 border-l-[#0047BA]">
+                <h2 className="text-sm font-black text-[#1A202C] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#0047BA]" /> Auto Department Routing Suggestions
+                </h2>
+                <div className="space-y-2">
+                  {routingRecommendations.map((rec, idx) => (
+                    <div
+                      key={`${rec.department_id}-${idx}`}
+                      className="p-3 rounded-xl border border-[#EAEEF4] bg-[#F8FAFC] space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-[#1A202C]">
+                          {rec.department_name}
+                          {rec.officer_name ? (
+                            <span className="text-[#0047BA]"> • {rec.officer_name}</span>
+                          ) : null}
+                        </div>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#0047BA]">
+                          {Math.round((rec.confidence_score || 0) * 100)}% match
+                        </span>
+                      </div>
+                      {rec.reasons?.length > 0 && (
+                        <p className="text-[11px] text-[#64748B]">{rec.reasons.join(' | ')}</p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleApplyRouting(rec, false)}
+                          className="btn-gis-primary text-[11px] !py-1.5 !px-3"
+                        >
+                          Accept &amp; Route
+                        </button>
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleApplyRouting(rec, true)}
+                            className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] text-[11px] font-bold text-[#334155] hover:bg-white"
+                          >
+                            Override With Reason
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  placeholder="Optional routing override justification (required if overriding)..."
+                  className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
+                />
+              </div>
+            )}
+
             {isStaffOrOfficial && (
               <form onSubmit={handleTransfer} className="gis-card p-6 space-y-3">
                 <h2 className="text-sm font-black text-[#1A202C] flex items-center gap-2">
@@ -754,6 +878,108 @@ export const ComplaintDetailPage = () => {
                   Transfer Grievance
                 </button>
               </form>
+            )}
+
+            {/* Structured Transfer History */}
+            {transfers.length > 0 && (
+              <div className="gis-card p-6 space-y-3">
+                <h2 className="text-sm font-black text-[#1A202C] flex items-center gap-2">
+                  <ArrowRightLeft className="w-4 h-4 text-[#0047BA]" /> Department Transfer History ({transfers.length})
+                </h2>
+                <div className="space-y-2.5">
+                  {transfers.map((tr) => (
+                    <div key={tr.id} className="p-3 rounded-xl border border-[#EAEEF4] bg-[#F8FAFC] text-xs space-y-1">
+                      <div className="flex items-center justify-between text-[#1A202C] font-bold">
+                        <span>
+                          {tr.from_department_name || 'Unassigned'} &rarr; {tr.to_department_name}
+                        </span>
+                        <span className="text-[11px] font-normal text-[#64748B]">
+                          {new Date(tr.transferred_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="text-[#475569]">Reason: {tr.reason}</p>
+                      {(tr.to_officer_name || tr.transferred_by_name) && (
+                        <p className="text-[11px] text-[#64748B]">
+                          {tr.to_officer_name ? `Target Officer: ${tr.to_officer_name}` : ''}
+                          {tr.to_officer_name && tr.transferred_by_name ? ' • ' : ''}
+                          {tr.transferred_by_name ? `By: ${tr.transferred_by_name}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Multi-Tier Escalation History & Manual Trigger */}
+            {(escalations.length > 0 || isStaffOrOfficial) && (
+              <div className="gis-card p-6 space-y-3">
+                <h2 className="text-sm font-black text-[#1A202C] flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-amber-600" /> Escalation Ledger ({escalations.length})
+                </h2>
+                {escalations.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">No SLA or manual escalations recorded on this complaint.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {escalations.map((esc) => (
+                      <div key={esc.id} className="p-3 rounded-xl border border-amber-200 bg-amber-50/40 text-xs space-y-1">
+                        <div className="flex items-center justify-between font-bold text-[#1A202C]">
+                          <span>
+                            Tier {esc.level} Escalation {esc.is_auto ? '(Auto SLA)' : '(Manual)'}
+                          </span>
+                          <span className="text-[11px] font-normal text-[#64748B]">
+                            {new Date(esc.created_at).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-[#334155]">{esc.reason}</p>
+                        {esc.escalated_to_name && (
+                          <p className="text-[11px] text-amber-800">Escalated To: {esc.escalated_to_name}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {isStaffOrOfficial && (
+                  <form onSubmit={handleManualEscalate} className="pt-3 border-t border-[#EAEEF4] space-y-2.5">
+                    <h3 className="text-xs font-black uppercase text-[#64748B]">Trigger Manual Escalation</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={escLevel}
+                        onChange={(e) => setEscLevel(Number(e.target.value))}
+                        className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
+                      >
+                        <option value={1}>Tier 1 (Department Nodal)</option>
+                        <option value={2}>Tier 2 (District / Block Authority)</option>
+                        <option value={3}>Tier 3 (Apex Administration)</option>
+                      </select>
+                      <select
+                        value={escOfficerId}
+                        onChange={(e) => setEscOfficerId(e.target.value)}
+                        className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
+                      >
+                        <option value="">Auto-resolve target officer...</option>
+                        {directoryOfficers.map((off) => (
+                          <option key={off.id} value={off.id}>
+                            {off.name} ({off.designation})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      required
+                      type="text"
+                      value={escReason}
+                      onChange={(e) => setEscReason(e.target.value)}
+                      placeholder="Mandatory reason for escalating..."
+                      className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs"
+                    />
+                    <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2 !px-4">
+                      Escalate Complaint
+                    </button>
+                  </form>
+                )}
+              </div>
             )}
           </div>
         </div>

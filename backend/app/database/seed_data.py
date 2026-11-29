@@ -1,4 +1,5 @@
 import os
+import json
 import datetime
 import logging
 from sqlalchemy.orm import Session
@@ -7,7 +8,7 @@ from app.models import (
     User, UserRole, Village, Department,
     Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory,
     Document, AIQuery, AIResponse, Evidence, VerificationResult, ResearchMetric,
-    SLAPolicy, Officer, AppellateAuthority,
+    SLAPolicy, Officer, AppellateAuthority, RoutingRule, EscalationRule,
 )
 from app.utils.security import get_password_hash
 from app.services.document_parser import document_parser_service
@@ -182,6 +183,84 @@ def seed_database(include_demo_data: bool = True):
                 )
             )
             db.commit()
+
+        # Seed default configurable Routing Rules (category + keywords -> department & nodal officer)
+        routing_seeds = [
+            {
+                "name": "Water Supply & Handpumps",
+                "category": "Water Supply",
+                "keywords": ["water", "handpump", "pipeline", "tap", "leak", "contamination", "drinking"],
+                "dept": dept_objs["Village Water Department"].id,
+                "off": seeded_officers.get("official@water.gov.in"),
+                "weight": 50,
+            },
+            {
+                "name": "Roads, Culverts & Drainage",
+                "category": "Roads",
+                "keywords": ["road", "pothole", "bridge", "street", "drainage", "culvert"],
+                "dept": dept_objs["Roads & Infrastructure"].id,
+                "off": None,
+                "weight": 40,
+            },
+            {
+                "name": "Sanitation & Waste Collection",
+                "category": "Sanitation",
+                "keywords": ["garbage", "toilet", "waste", "sanitation", "cleaning", "sewer"],
+                "dept": dept_objs["Sanitation & Waste Management"].id,
+                "off": None,
+                "weight": 40,
+            },
+            {
+                "name": "Electricity & Transformers",
+                "category": "Electricity",
+                "keywords": ["power", "electricity", "transformer", "wire", "outage", "pole"],
+                "dept": dept_objs["Electricity & Power"].id,
+                "off": None,
+                "weight": 40,
+            },
+            {
+                "name": "Public Health & Welfare Schemes",
+                "category": "Public Health",
+                "keywords": ["clinic", "health", "ration", "pension", "housing", "scheme"],
+                "dept": dept_objs["Public Health & Schemes"].id,
+                "off": None,
+                "weight": 35,
+            },
+        ]
+        for rs in routing_seeds:
+            if not db.query(RoutingRule).filter(RoutingRule.name == rs["name"]).first():
+                db.add(
+                    RoutingRule(
+                        name=rs["name"],
+                        category=rs["category"],
+                        keywords_json=json.dumps(rs["keywords"]),
+                        target_department_id=rs["dept"],
+                        target_officer_id=rs["off"].id if rs["off"] else None,
+                        priority_weight=rs["weight"],
+                        is_active=True,
+                    )
+                )
+
+        # Seed multi-tier Escalation Rules
+        esc_seeds = [
+            {"name": "Level 1 — Department Nodal Escalation", "category": "Default", "level": 1, "hours": 12, "role": "DEPARTMENT_OFFICIAL", "notify": False},
+            {"name": "Level 2 — Gram Panchayat Admin Escalation", "category": "Default", "level": 2, "hours": 36, "role": "ADMIN", "notify": True},
+            {"name": "Level 3 — Appellate Supervisory Alert", "category": "Default", "level": 3, "hours": 72, "role": "APPELLATE_OFFICER", "notify": True},
+        ]
+        for es in esc_seeds:
+            if not db.query(EscalationRule).filter(EscalationRule.name == es["name"]).first():
+                db.add(
+                    EscalationRule(
+                        name=es["name"],
+                        category=es["category"],
+                        level=es["level"],
+                        trigger_after_hours=es["hours"],
+                        target_role=es["role"],
+                        notify_citizen=es["notify"],
+                        is_active=True,
+                    )
+                )
+        db.commit()
 
         if not include_demo_data:
             logger.info("Skipping demo grievances and demo KB documents (clean slate mode).")

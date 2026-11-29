@@ -49,6 +49,7 @@ from app.services.notification_service import (
     preferences_to_dict,
     scan_sla_escalations_and_system_health,
 )
+from app.services.scheduler_service import run_escalation_and_sla_sweep
 
 router = APIRouter(prefix="/admin/notifications", tags=["Admin Notifications & Alerts"])
 
@@ -334,9 +335,11 @@ def run_sla_and_health_scan(
     _require_admin_reviewer(current_user)
     pref = get_or_create_preferences(db, current_user)
     emitted = scan_sla_escalations_and_system_health(db, sla_hours=pref.escalation_sla_hours or 48)
+    sweep_res = run_escalation_and_sla_sweep(db, trigger_source="scan_sla", actor_user=current_user)
     all_items = list_all_merged_notifications(db)
     return {
         "alerts_processed": emitted,
+        "escalations_created": sweep_res.get("escalations_created", 0),
         **compute_unread_summary(all_items),
     }
 

@@ -79,7 +79,7 @@ from app.models.grievance_lifecycle import (
     SLAPolicy,
 )
 from app.models.notification import Notification, NotificationCategory, NotificationSeverity
-from app.models.governance import AppealReview, AppellateAuthority, Officer, OfficerAssignment
+from app.models.governance import AppealReview, AppellateAuthority, ComplaintTransfer, Officer, OfficerAssignment
 from app.models.user import User, UserRole
 from app.schemas.complaint import ComplaintOut
 from app.schemas.grievance_lifecycle import (
@@ -1672,20 +1672,65 @@ def transfer_complaint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.role not in STAFF_ROLES:
-        raise HTTPException(status_code=403, detail="Only Staff, Department Official, or Admin can transfer complaints.")
     c = _find_complaint(db, complaint_id)
+    _require_staff_or_official(current_user, c)
     target_dept = db.query(Department).filter(Department.id == payload.target_department_id).first()
     if not target_dept:
         raise HTTPException(status_code=404, detail="Target department not found.")
 
+    old_dept_id = c.department_id
     old_dept_name = c.department.name if c.department else "Unassigned"
+    old_officer_id = c.assigned_officer_id
+
+    target_nodal = (
+        db.query(Officer)
+        .filter(
+            Officer.department_id == target_dept.id,
+            Officer.is_active.is_(True),
+            Officer.is_nodal_officer.is_(True),
+        )
+        .first()
+    )
+    now = datetime.datetime.utcnow()
+    if old_officer_id is not None:
+        for prev in (
+            db.query(OfficerAssignment)
+            .filter(OfficerAssignment.complaint_id == c.id, OfficerAssignment.is_active.is_(True))
+            .all()
+        ):
+            prev.is_active = False
+            prev.unassigned_at = now
+
     c.department_id = target_dept.id
+    c.assigned_officer_id = target_nodal.id if target_nodal else None
     old_st = c.status.value if hasattr(c.status, "value") else str(c.status)
     if old_st == ComplaintStatus.SUBMITTED.value:
         c.status = ComplaintStatus.ASSIGNED
-    c.updated_at = datetime.datetime.utcnow()
+    c.updated_at = now
 
+    db.add(
+        ComplaintTransfer(
+            complaint_id=c.id,
+            from_department_id=old_dept_id,
+            to_department_id=target_dept.id,
+            from_officer_id=old_officer_id,
+            to_officer_id=target_nodal.id if target_nodal else None,
+            transferred_by_id=current_user.id,
+            reason=payload.reason.strip(),
+            transferred_at=now,
+        )
+    )
+    if target_nodal:
+        db.add(
+            OfficerAssignment(
+                complaint_id=c.id,
+                officer_id=target_nodal.id,
+                assigned_by_id=current_user.id,
+                assignment_reason=f"Auto-assigned Nodal Officer after transfer to {target_dept.name}: {payload.reason.strip()}",
+                is_active=True,
+                assigned_at=now,
+            )
+        )
     db.add(
         ComplaintStatusHistory(
             complaint_id=c.id,
@@ -1698,6 +1743,22 @@ def transfer_complaint(
     db.commit()
     db.refresh(c)
     _sync_complaint_snapshot(c)
+
+    if target_nodal and target_nodal.user_id:
+        notify_event(
+            db,
+            title=f"Transferred complaint {c.complaint_number} assigned to your department",
+            message=f"From {old_dept_name} to {target_dept.name}. Reason: {payload.reason.strip()}",
+            category=NotificationCategory.DEPARTMENT.value,
+            severity=NotificationSeverity.INFO.value,
+            recipient_id=target_nodal.user_id,
+            recipient_role="ADMIN",
+            related_complaint_id=c.id,
+            related_complaint_number=c.complaint_number,
+            action_url=f"/admin/complaints/{c.id}",
+            action_label="Review transferred complaint",
+            requires_action=True,
+        )
 
     notify_event(
         db,

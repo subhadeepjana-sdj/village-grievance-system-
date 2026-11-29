@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 from app.database.session import Base
@@ -108,3 +109,109 @@ class AppealReview(Base):
     appeal = relationship("Appeal", foreign_keys=[appeal_id])
     reviewer_user = relationship("User", foreign_keys=[reviewer_user_id])
     reviewer_officer = relationship("Officer", foreign_keys=[reviewer_officer_id])
+
+
+# ------------------------------------------------------------------ #
+#  Phase 2 Models: Routing, Transfers, Escalations & Job Ledger       #
+# ------------------------------------------------------------------ #
+
+class RoutingRule(Base):
+    """Configurable automatic department & officer routing rule by category, keywords, and location."""
+
+    __tablename__ = "routing_rules"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(120), nullable=False)
+    category = Column(String(100), nullable=True, index=True)
+    keywords_json = Column(Text, nullable=True)  # JSON array of lowercase keyword triggers
+    location_pattern = Column(String(200), nullable=True)
+    target_department_id = Column(Integer, ForeignKey("departments.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_officer_id = Column(Integer, ForeignKey("officers.id", ondelete="SET NULL"), nullable=True)
+    priority_weight = Column(Integer, nullable=False, default=10)
+    is_active = Column(Boolean, nullable=False, default=True, index=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+    target_department = relationship("Department", foreign_keys=[target_department_id])
+    target_officer = relationship("Officer", foreign_keys=[target_officer_id])
+
+
+class ComplaintTransfer(Base):
+    """Append-only structured record of complaint transfers across departments and officers."""
+
+    __tablename__ = "complaint_transfers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    complaint_id = Column(Integer, ForeignKey("complaints.id", ondelete="CASCADE"), nullable=False, index=True)
+    from_department_id = Column(Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True)
+    to_department_id = Column(Integer, ForeignKey("departments.id", ondelete="CASCADE"), nullable=False, index=True)
+    from_officer_id = Column(Integer, ForeignKey("officers.id", ondelete="SET NULL"), nullable=True)
+    to_officer_id = Column(Integer, ForeignKey("officers.id", ondelete="SET NULL"), nullable=True)
+    transferred_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reason = Column(Text, nullable=False)
+    transferred_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow, index=True)
+
+    complaint = relationship("Complaint", foreign_keys=[complaint_id])
+    from_department = relationship("Department", foreign_keys=[from_department_id])
+    to_department = relationship("Department", foreign_keys=[to_department_id])
+    from_officer = relationship("Officer", foreign_keys=[from_officer_id])
+    to_officer = relationship("Officer", foreign_keys=[to_officer_id])
+    transferred_by = relationship("User", foreign_keys=[transferred_by_id])
+
+
+class EscalationRule(Base):
+    """Multi-level configurable escalation rules triggered when overdue hours exceed threshold."""
+
+    __tablename__ = "escalation_rules"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(120), nullable=False)
+    category = Column(String(100), nullable=False, default="Default", index=True)
+    level = Column(Integer, nullable=False, default=1)  # 1, 2, 3
+    trigger_after_hours = Column(Integer, nullable=False, default=12)  # Hours past SLA deadline
+    target_role = Column(String(40), nullable=False, default="ADMIN")
+    target_officer_id = Column(Integer, ForeignKey("officers.id", ondelete="SET NULL"), nullable=True)
+    notify_citizen = Column(Boolean, nullable=False, default=False)
+    is_active = Column(Boolean, nullable=False, default=True, index=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+
+    target_officer = relationship("Officer", foreign_keys=[target_officer_id])
+
+
+class ComplaintEscalation(Base):
+    """Idempotent record of complaint escalations (enforces unique (complaint_id, level))."""
+
+    __tablename__ = "complaint_escalations"
+    __table_args__ = (UniqueConstraint("complaint_id", "level", name="uq_complaint_escalation_level"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    complaint_id = Column(Integer, ForeignKey("complaints.id", ondelete="CASCADE"), nullable=False, index=True)
+    rule_id = Column(Integer, ForeignKey("escalation_rules.id", ondelete="SET NULL"), nullable=True)
+    level = Column(Integer, nullable=False, default=1)
+    escalated_from_id = Column(Integer, ForeignKey("officers.id", ondelete="SET NULL"), nullable=True)
+    escalated_to_id = Column(Integer, ForeignKey("officers.id", ondelete="SET NULL"), nullable=True)
+    reason = Column(Text, nullable=False)
+    is_auto = Column(Boolean, nullable=False, default=True)
+    resolved_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow, index=True)
+
+    complaint = relationship("Complaint", foreign_keys=[complaint_id])
+    rule = relationship("EscalationRule", foreign_keys=[rule_id])
+    escalated_from = relationship("Officer", foreign_keys=[escalated_from_id])
+    escalated_to = relationship("Officer", foreign_keys=[escalated_to_id])
+
+
+class BackgroundJobRun(Base):
+    """Idempotent execution ledger for scheduled SLA, reminder, and escalation sweeps."""
+
+    __tablename__ = "background_job_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    job_name = Column(String(80), nullable=False, index=True)
+    run_key = Column(String(120), unique=True, nullable=True, index=True)
+    status = Column(String(30), nullable=False, default="COMPLETED", index=True)
+    processed_count = Column(Integer, nullable=False, default=0)
+    details_json = Column(Text, nullable=True)
+    started_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    completed_at = Column(DateTime, nullable=True)
+    error_message = Column(Text, nullable=True)

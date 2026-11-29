@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     JWT_SECRET: str = os.getenv("JWT_SECRET", "super-secret-key-for-village-grievance-system-2026")
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
+    CRON_SECRET: str = os.getenv("CRON_SECRET", "")
 
     # Vector DB
     QDRANT_HOST: str = os.getenv("QDRANT_HOST", "localhost")

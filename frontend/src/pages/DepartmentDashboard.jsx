@@ -4,6 +4,7 @@ import api from '../api/client';
 import grievanceLifecycleService from '../services/grievanceLifecycleService';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
+import RoutingEscalationsPanel from '../components/admin/RoutingEscalationsPanel';
 import { 
   Building2, 
   Wrench, 
@@ -22,6 +23,7 @@ const DepartmentDashboard = () => {
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
+  const [deptTab, setDeptTab] = useState('queue');
 
   // Resolution Modal State
   const [selectedComplaint, setSelectedComplaint] = useState(null);
@@ -115,7 +117,37 @@ const DepartmentDashboard = () => {
             {complaints[0]?.village_name ? ` • ${complaints[0].village_name}` : ''}
           </p>
         </div>
+
+        <div className="inline-flex rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1 self-start sm:self-center">
+          <button
+            type="button"
+            onClick={() => setDeptTab('queue')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+              deptTab === 'queue'
+                ? 'bg-[#0047BA] text-white shadow-sm'
+                : 'text-[#475569] hover:text-[#1A202C]'
+            }`}
+          >
+            Work Queue
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeptTab('routing_escalations')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+              deptTab === 'routing_escalations'
+                ? 'bg-[#0047BA] text-white shadow-sm'
+                : 'text-[#475569] hover:text-[#1A202C]'
+            }`}
+          >
+            Routing Rules &amp; Escalations
+          </button>
+        </div>
       </div>
+
+      {deptTab === 'routing_escalations' ? (
+        <RoutingEscalationsPanel />
+      ) : (
+        <>
 
       {msg && (
         <div className="p-3.5 rounded-xl bg-[#E6F7ED] border border-[#A3E3BE] text-[#00B050] text-xs flex items-center justify-between gap-2 animate-gis-fade">
@@ -343,6 +375,8 @@ const DepartmentDashboard = () => {
 
           </div>
         </div>
+      )}
+        </>
       )}
 
     </div>
