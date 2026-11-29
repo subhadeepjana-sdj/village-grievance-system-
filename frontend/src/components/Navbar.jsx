@@ -3,6 +3,8 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
 import GeoCivicLogo from './GeoCivicLogo';
+import { useTranslation } from 'react-i18next';
+import { setPortalLanguage } from '../i18n';
 import { 
   Menu, 
   X, 
@@ -17,11 +19,15 @@ import {
   ShieldCheck,
   User as UserIcon,
   ChevronDown,
-  Check
+  Check,
+  HelpCircle,
+  Globe
 } from 'lucide-react';
 
 const Navbar = () => {
   const { user, logout, switchRole } = useAuth();
+  const { i18n } = useTranslation();
+  const activeLang = (i18n.language || 'en').slice(0, 2);
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -169,6 +175,31 @@ const Navbar = () => {
                 {alertCount}
               </span>
             )}
+          </Link>
+
+          {/* Language Selector (EN / HI / OR) & Help */}
+          <div className="hidden md:flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-1.5 py-1 text-[11px] font-bold text-[#475569]">
+            <Globe className="w-3.5 h-3.5 text-[#0047BA] mr-0.5" />
+            {['en', 'hi', 'or'].map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setPortalLanguage(code)}
+                className={`px-1.5 py-0.5 rounded cursor-pointer uppercase ${
+                  activeLang === code ? 'bg-[#0047BA] text-white' : 'hover:text-[#0047BA]'
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+
+          <Link
+            to="/help"
+            className="p-2 rounded-full text-[#1A202C] hover:text-[#0047BA] hover:bg-white/80 transition"
+            title="Help, FAQs & Contacts"
+          >
+            <HelpCircle className="w-5 h-5" />
           </Link>
 
           {/* Settings Icon */}
@@ -349,6 +380,27 @@ const Navbar = () => {
 
         {/* Right Section */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="hidden sm:flex items-center gap-0.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[10px] font-bold">
+            {['en', 'hi', 'or'].map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setPortalLanguage(code)}
+                className={`px-1.5 py-0.5 rounded-full uppercase cursor-pointer ${
+                  activeLang === code ? 'bg-[#0047BA] text-white' : 'text-[#64748B] hover:text-[#0047BA]'
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+          <Link
+            to="/help"
+            className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#475569] hover:text-[#0047BA] rounded-full transition"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span>Help</span>
+          </Link>
           <Link
             to="/admin/dashboard"
             className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold text-white bg-[#0047BA] hover:bg-[#00368C] rounded-full transition shadow-xs"

@@ -1,16 +1,48 @@
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+import datetime
+import hashlib
+import logging
+import secrets
+import time
+from collections import defaultdict
+from typing import Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from app.config import settings
 from app.database.session import get_db
 from app.database.mongodb import mongodb_service
+from app.models.public_portal import PasswordResetToken
 from app.models.user import User, UserRole
 from app.schemas.auth import LoginRequest, RegisterRequest, Token
+from app.schemas.public_portal import ForgotPasswordRequest, ForgotPasswordResponse, ResetPasswordRequest
 from app.schemas.user import UserOut
-from app.services.notification_service import record_failed_login, clear_failed_logins, notify_event
+from app.services.delivery_service import _send_smtp_email
+from app.services.notification_service import record_audit_event, record_failed_login, clear_failed_logins, notify_event
 from app.models.notification import NotificationCategory, NotificationSeverity
 from app.utils.security import verify_password, get_password_hash, create_access_token, decode_access_token
 from fastapi.security import OAuth2PasswordBearer
+
+logger = logging.getLogger("uvicorn.error")
+_RESET_RATE_BUCKETS: Dict[str, List[float]] = defaultdict(list)
+_RESET_RATE_MAX_REQUESTS = 5
+_RESET_RATE_WINDOW_SECONDS = 600
+
+
+def _clear_reset_rate_limits() -> None:
+    _RESET_RATE_BUCKETS.clear()
+
+
+def _check_reset_rate_limit(key: str) -> None:
+    now = time.time()
+    cutoff = now - _RESET_RATE_WINDOW_SECONDS
+    recent = [ts for ts in _RESET_RATE_BUCKETS[key] if ts >= cutoff]
+    if len(recent) >= _RESET_RATE_MAX_REQUESTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password reset requests. Please try again later.",
+        )
+    recent.append(now)
+    _RESET_RATE_BUCKETS[key] = recent
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
@@ -179,3 +211,125 @@ def update_me(
     db.refresh(user_row)
     _mirror_user_to_mongo(user_row)
     return user_row
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    email_norm = payload.email.strip().lower()
+    client_ip = request.client.host if request.client else "unknown"
+    _check_reset_rate_limit(f"email:{email_norm}")
+    _check_reset_rate_limit(f"ip:{client_ip}")
+
+    user = db.query(User).filter(User.email.ilike(email_norm)).first()
+    if not user:
+        user = _sync_user_from_mongo(email_norm, db)
+
+    email_dispatched = False
+    if user:
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        now = datetime.datetime.utcnow()
+
+        # Invalidate prior unused reset tokens for cleanliness
+        (
+            db.query(PasswordResetToken)
+            .filter(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+            .update({"used_at": now})
+        )
+        reset_row = PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=now + datetime.timedelta(minutes=30),
+            requested_ip=client_ip[:64],
+        )
+        db.add(reset_row)
+        db.commit()
+
+        reset_link = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/reset-password?token={raw_token}"
+        if settings.SMTP_HOST and (settings.SMTP_FROM_EMAIL or settings.SMTP_USER):
+            try:
+                _send_smtp_email(
+                    user.email,
+                    "Password Reset — Gram Panchayat Grievance Portal",
+                    (
+                        f"Hello {user.name},\n\n"
+                        f"A password reset was requested for your account ({user.email}).\n"
+                        f"Open the link below within 30 minutes to set a new password:\n\n"
+                        f"{reset_link}\n\n"
+                        "If you did not request this, you can safely ignore this message."
+                    ),
+                )
+                email_dispatched = True
+            except Exception as exc:
+                logger.warning(f"Password reset email dispatch failed for user {user.id}: {exc}")
+
+        record_audit_event(
+            db,
+            event_type="SECURITY",
+            action="PASSWORD_RESET_REQUESTED",
+            entity_type="user",
+            entity_id=str(user.id),
+            actor=user,
+            description=f"Password reset token issued (email_dispatched={email_dispatched})",
+        )
+
+    return ForgotPasswordResponse(
+        message="If an account matches that email, password reset instructions have been processed.",
+        email_dispatched=email_dispatched,
+    )
+
+
+@router.post("/reset-password")
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    new_pwd = (payload.new_password or "").strip()
+    if len(new_pwd) < 8:
+        raise HTTPException(status_code=422, detail="New password must be at least 8 characters long.")
+
+    token_hash = hashlib.sha256(payload.token.strip().encode("utf-8")).hexdigest()
+    now = datetime.datetime.utcnow()
+
+    token_row = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token_hash == token_hash)
+        .first()
+    )
+    if not token_row or token_row.used_at is not None or token_row.expires_at < now:
+        raise HTTPException(status_code=400, detail="Invalid, expired, or already used password reset token.")
+
+    user = db.query(User).filter(User.id == token_row.user_id).first()
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid password reset account.")
+
+    user.password_hash = get_password_hash(new_pwd)
+    token_row.used_at = now
+    (
+        db.query(PasswordResetToken)
+        .filter(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.id != token_row.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .update({"used_at": now})
+    )
+    db.commit()
+    db.refresh(user)
+    _mirror_user_to_mongo(user)
+
+    clear_failed_logins(user.email)
+    record_audit_event(
+        db,
+        event_type="SECURITY",
+        action="PASSWORD_RESET_COMPLETED",
+        entity_type="user",
+        entity_id=str(user.id),
+        actor=user,
+        description=f"Password updated via single-use reset token for {user.email}",
+    )
+    return {"message": "Password updated successfully. You may now log in with your new password."}

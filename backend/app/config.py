@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
     CRON_SECRET: str = os.getenv("CRON_SECRET", "")
+    FRONTEND_BASE_URL: str = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173")
 
     # Vector DB
     QDRANT_HOST: str = os.getenv("QDRANT_HOST", "localhost")

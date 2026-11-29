@@ -9,6 +9,7 @@ from app.models import (
     Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory,
     Document, AIQuery, AIResponse, Evidence, VerificationResult, ResearchMetric,
     SLAPolicy, Officer, AppellateAuthority, RoutingRule, EscalationRule,
+    FAQ, PublicContact, EligibilityRule,
 )
 from app.utils.security import get_password_hash
 from app.services.document_parser import document_parser_service
@@ -260,6 +261,129 @@ def seed_database(include_demo_data: bool = True):
                         is_active=True,
                     )
                 )
+        db.commit()
+
+        # 3c. Seed Public Help Center Reference Content (FAQs, Official Contacts, Eligibility Guides — zero dummy complaints)
+        faqs_seed = [
+            {
+                "category": "Grievance Filing",
+                "sort_order": 1,
+                "question_en": "How do I submit a village grievance and track its status?",
+                "question_hi": "मैं गाँव की शिकायत कैसे दर्ज करूँ और उसकी स्थिति कैसे देखूँ?",
+                "question_or": "ମୁଁ କିପରି ଗ୍ରାମ ଅଭିଯୋଗ ଦାଖଲ କରିବି ଏବଂ ଏହାର ସ୍ଥିତି ଟ୍ରାକ୍ କରିବି?",
+                "answer_en": "Sign in to the Citizen Portal, fill in the complaint category, ward location, and clear description, and submit. You receive a GRV tracking number immediately and can follow live progress, clarification requests, ATR reports, and appeals under Track Grievance.",
+                "answer_hi": "नागरिक पोर्टल में लॉग इन करें, शिकायत श्रेणी, वार्ड और विवरण भरकर जमा करें। आपको तुरंत GRV नंबर मिलेगा जिससे आप प्रगति, स्पष्टीकरण, ATR और अपील देख सकते हैं।",
+                "answer_or": "ନାଗରିକ ପୋର୍ଟାଲରେ ଲଗ୍ ଇନ୍ କରି ବର୍ଗ, ୱାର୍ଡ ଓ ବିବରଣୀ ଦେଇ ଦାଖଲ କରନ୍ତୁ। ଆପଣ ତୁରନ୍ତ GRV ନମ୍ବର ପାଇବେ ଏବଂ ସ୍ଥିତି ଓ ATR ଦେଖିପାରିବେ।",
+            },
+            {
+                "category": "SLA & Escalation",
+                "sort_order": 2,
+                "question_en": "What happens if an officer does not resolve my complaint on time?",
+                "question_hi": "यदि अधिकारी समय पर शिकायत का समाधान नहीं करते हैं तो क्या होता है?",
+                "question_or": "ଯଦି ଅଧିକାରୀ ସମୟସୀମା ଭିତରେ ଅଭିଯୋଗ ସମାଧାନ ନକରନ୍ତି ତେବେ କଣ ହେବ?",
+                "answer_en": "Each category carries a Citizen Charter SLA deadline. You can send an official Reminder from the complaint page, and overdue cases automatically escalate through Tier 1 Nodal Officer, Tier 2 Block Authority, and Tier 3 Apex Administration.",
+                "answer_hi": "प्रत्येक श्रेणी के लिए सिटीजन चार्टर SLA समय-सीमा तय है। आप रिमाइंडर भेज सकते हैं और देरी होने पर मामला स्वतः टियर-1, टियर-2 व टियर-3 स्तर पर एस्केलेट हो जाता है।",
+                "answer_or": "ପ୍ରତ୍ୟେକ ବିଭାଗ ପାଇଁ SLA ସମୟସୀମା ରହିଛି। ଆପଣ ରିମାଇଣ୍ଡର ପଠାଇପାରିବେ ଏବଂ ବିଳମ୍ବ ହେଲେ ମାମଲା ସ୍ୱୟଂଚାଳିତ ଭାବେ ଉଚ୍ଚ ଅଧିକାରୀଙ୍କ ନିକଟକୁ ଯାଏ।",
+            },
+            {
+                "category": "Appeals & Review",
+                "sort_order": 3,
+                "question_en": "Can I appeal if my grievance was closed with an unsatisfactory Action Taken Report?",
+                "question_hi": "यदि मैं कार्यवाही रिपोर्ट (ATR) से संतुष्ट नहीं हूँ तो क्या अपील कर सकता हूँ?",
+                "question_or": "ଯଦି ମୁଁ ATR ସମାଧାନରେ ଅସନ୍ତୁଷ୍ଟ ହୁଏ ତେବେ ଅପିଲ୍ କରିପାରିବି କି?",
+                "answer_en": "Yes. Open the resolved, closed, or rejected complaint and use the Appeals tab. Appeals are reviewed by an independent Appellate Authority with conflict-of-interest checks preventing self-review.",
+                "answer_hi": "हाँ। निस्तारित, बंद या अस्वीकृत शिकायत के अपील टैब से अपील दर्ज करें। स्वतंत्र अपीलीय प्राधिकारी (हित-टकराव जांच सहित) इसकी समीक्षा करते हैं।",
+                "answer_or": "ହଁ। ସମାଧାନ କିମ୍ବା ଖାରଜ ହୋଇଥିବା ଅଭିଯୋଗର ଅପିଲ୍ ଟ୍ୟାବ୍ ମାଧ୍ୟମରେ ସ୍ୱତନ୍ତ୍ର ଅପିଲ୍ କର୍ତ୍ତୃପକ୍ଷଙ୍କ ନିକଟରେ ଅପିଲ୍ କରିପାରିବେ।",
+            },
+        ]
+        for fq in faqs_seed:
+            if not db.query(FAQ).filter(FAQ.question_en == fq["question_en"]).first():
+                db.add(FAQ(**fq, is_active=True))
+
+        contacts_seed = [
+            {
+                "office_name": "Gram Panchayat Citizen Facilitation Centre",
+                "role_title": "Frontline Grievance Help Desk",
+                "phone": "+91 98765 00100",
+                "email": "helpdesk@village.gov.in",
+                "office_hours": "Mon–Sat, 9:30 AM – 5:30 PM",
+                "address": "Panchayat Bhavan Ground Floor, Chandanpur",
+                "escalation_level": 1,
+            },
+            {
+                "office_name": "Drinking Water & Sanitation Control Room",
+                "role_title": "Nodal Facilitation Desk",
+                "department_id": dept_objs["Village Water Department"].id,
+                "phone": "+91 98765 11111",
+                "email": "water.desk@village.gov.in",
+                "office_hours": "Daily, 7:00 AM – 8:00 PM",
+                "address": "Water Works Compound, Ward 02, Chandanpur",
+                "escalation_level": 1,
+            },
+            {
+                "office_name": "Block Appellate Grievance Authority",
+                "role_title": "Second-Tier Review Office",
+                "phone": "+91 98765 99000",
+                "email": "appellate@village.gov.in",
+                "office_hours": "Mon–Fri, 10:00 AM – 5:00 PM",
+                "address": "Block Development Office, Room 12",
+                "escalation_level": 2,
+            },
+        ]
+        for cs_row in contacts_seed:
+            if not db.query(PublicContact).filter(PublicContact.office_name == cs_row["office_name"]).first():
+                db.add(PublicContact(**cs_row, is_active=True))
+
+        eligibility_seed = [
+            {
+                "is_eligible": True,
+                "sort_order": 1,
+                "title_en": "Drinking Water, Tube Wells & Pipeline Leaks",
+                "title_hi": "पेयजल आपूर्ति, हैंडपंप और पाइपलाइन रिसाव",
+                "title_or": "ପାନୀୟ ଜଳ ଯୋଗାଣ, ନଳକୂପ ଏବଂ ପାଇପଲାଇନ୍ ଲିକ୍",
+                "description_en": "Eligible for redressal: contaminated water, damaged public standposts, irregular supply timings, and pump failures.",
+                "description_hi": "समाधान योग्य: दूषित पानी, टूटे सार्वजनिक नल, अनियमित आपूर्ति और पंप खराबी।",
+                "description_or": "ସମାଧାନଯୋଗ୍ୟ: ଦୂଷିତ ପାଣି, ଭଙ୍ଗା ନଳ, ଅନିୟମିତ ଜଳ ଯୋଗାଣ ଏବଂ ପମ୍ପ ଅଚଳ।",
+                "reference_note": "Village Water Citizen Charter (24–48h SLA)",
+            },
+            {
+                "is_eligible": True,
+                "sort_order": 2,
+                "title_en": "Village Roads, Culverts, Drains, Streetlights & Sanitation",
+                "title_hi": "गाँव की सड़कें, नालियाँ, स्ट्रीट लाइट और स्वच्छता",
+                "title_or": "ଗ୍ରାମ୍ୟ ରାସ୍ତା, ଡ୍ରେନ୍, ଷ୍ଟ୍ରିଟ୍ ଲାଇଟ୍ ଏବଂ ପରିମଳ",
+                "description_en": "Eligible for redressal: potholes, clogged drainage, uncollected ward garbage, broken solar streetlights, and public sanitation.",
+                "description_hi": "समाधान योग्य: गड्ढे, बंद नालियाँ, कचरा संग्रहण में देरी और खराब स्ट्रीट लाइट।",
+                "description_or": "ସମାଧାନଯୋଗ୍ୟ: ରାସ୍ତା ଖାଲଖମା, ବନ୍ଦ ଡ୍ରେନ୍, ଅଳିଆ ଉଠାଣ ବିଳମ୍ବ ଏବଂ ଖରାପ ଆଲୋକୀକରଣ।",
+                "reference_note": "Rural Infrastructure & Sanitation Charter",
+            },
+            {
+                "is_eligible": False,
+                "sort_order": 3,
+                "title_en": "Sub-Judice Court Cases & Police/Criminal Disputes",
+                "title_hi": "न्यायालय में विचाराधीन मामले एवं आपराधिक विवाद",
+                "title_or": "ଅଦାଲତରେ ବିଚାରାଧୀନ ମାମଲା ଏବଂ ଫୌଜଦାରୀ ବିବାଦ",
+                "description_en": "Not taken up on the grievance portal: matters pending before Hon'ble Courts, FIR/criminal investigations, or private civil property litigation.",
+                "description_hi": "इस पोर्टल पर स्वीकार्य नहीं: माननीय न्यायालय में लंबित वाद, एफआईआर/अपराध जांच या निजी संपत्ति मुकदमे।",
+                "description_or": "ଏହି ପୋର୍ଟାଲରେ ଗ୍ରହଣୀୟ ନୁହେଁ: ଅଦାଲତରେ ଚାଲୁଥିବା ମାମଲା, ପୋଲିସ୍ ତଦନ୍ତ କିମ୍ବା ବ୍ୟକ୍ତିଗତ ଜମି ବିବାଦ।",
+                "reference_note": "CPGRAMS Non-Redressable Category Guidelines",
+            },
+            {
+                "is_eligible": False,
+                "sort_order": 4,
+                "title_en": "RTI Requests & Service/Disciplinary Matter Petitions",
+                "title_hi": "सूचना का अधिकार (RTI) एवं सेवा/अनुशासनात्मक मामले",
+                "title_or": "ସୂଚନା ଅଧିକାର (RTI) ଏବଂ ସରକାରୀ ସେବା ବିବାଦ",
+                "description_en": "Not taken up here: statutory Right to Information requests (use RTI portal), employment service conditions, or commercial suggestions.",
+                "description_hi": "यहाँ स्वीकार्य नहीं: आरटीआई अधिनियम के आवेदन, कर्मचारी सेवा शर्तें या व्यावसायिक सुझाव।",
+                "description_or": "ଏଠାରେ ଗ୍ରହଣୀୟ ନୁହେଁ: RTI ଆଇନ ଆବେଦନ କିମ୍ବା କର୍ମଚାରୀ ଚାକିରି ସର୍ତ୍ତାବଳୀ।",
+                "reference_note": "RTI Act 2005 / Administrative Exclusion Norms",
+            },
+        ]
+        for er in eligibility_seed:
+            if not db.query(EligibilityRule).filter(EligibilityRule.title_en == er["title_en"]).first():
+                db.add(EligibilityRule(**er, is_active=True))
+
         db.commit()
 
         if not include_demo_data:

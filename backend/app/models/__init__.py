@@ -73,6 +73,12 @@ from app.models.governance import (
     ComplaintEscalation,
     BackgroundJobRun,
 )
+from app.models.public_portal import (
+    FAQ,
+    PublicContact,
+    EligibilityRule,
+    PasswordResetToken,
+)
 
 __all__ = [
     "Village",
@@ -138,4 +144,8 @@ __all__ = [
     "EscalationRule",
     "ComplaintEscalation",
     "BackgroundJobRun",
+    "FAQ",
+    "PublicContact",
+    "EligibilityRule",
+    "PasswordResetToken",
 ]

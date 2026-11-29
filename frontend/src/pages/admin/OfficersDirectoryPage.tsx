@@ -22,12 +22,13 @@ import governanceService, {
   AppellateAuthorityItem,
   OfficerItem,
 } from '../../services/governanceService';
+import AdminPublicContentPanel from '../../components/admin/AdminPublicContentPanel';
 
 export const OfficersDirectoryPage: React.FC = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
 
-  const [activeTab, setActiveTab] = useState<'directory' | 'nodal' | 'appellate'>('directory');
+  const [activeTab, setActiveTab] = useState<'directory' | 'nodal' | 'appellate' | 'public_cms'>('directory');
   const [officers, setOfficers] = useState<OfficerItem[]>([]);
   const [appellateList, setAppellateList] = useState<AppellateAuthorityItem[]>([]);
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
@@ -326,6 +327,7 @@ export const OfficersDirectoryPage: React.FC = () => {
           { id: 'directory', label: 'Officer Directory', Icon: Users },
           { id: 'nodal', label: 'Nodal Grievance Officers', Icon: Award },
           { id: 'appellate', label: 'Appellate Authorities', Icon: Scale },
+          { id: 'public_cms', label: 'Help, FAQs & Contacts CMS', Icon: Building2 },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -344,7 +346,7 @@ export const OfficersDirectoryPage: React.FC = () => {
       </div>
 
       {/* Filters (Directory & Nodal) */}
-      {activeTab !== 'appellate' && (
+      {(activeTab === 'directory' || activeTab === 'nodal') && (
         <div className="gis-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
           <div className="relative md:col-span-2">
             <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
@@ -626,6 +628,8 @@ export const OfficersDirectoryPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {activeTab === 'public_cms' && <AdminPublicContentPanel />}
 
       {/* ADD / EDIT OFFICER MODAL */}
       {officerModalOpen && (

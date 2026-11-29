@@ -101,8 +101,7 @@ const LoginPage = () => {
 
   const handleForgotPassword = (e) => {
     e.preventDefault();
-    setInfoMessage('Password reset link sent to registered email. For demo, use: Password123!');
-    setTimeout(() => setInfoMessage(''), 6000);
+    navigate('/forgot-password');
   };
 
   const handleSocialClick = (provider) => {

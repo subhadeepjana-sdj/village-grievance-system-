@@ -44,6 +44,12 @@ const Footer = () => {
               <li>
                 <Link to="/knowledge-base" className="hover:text-[#153D32] transition">Citizen Service Charters</Link>
               </li>
+              <li>
+                <Link to="/help" className="hover:text-[#153D32] transition">FAQs, Eligibility &amp; Contact Desk</Link>
+              </li>
+              <li>
+                <Link to="/forgot-password" className="hover:text-[#153D32] transition">Password Recovery</Link>
+              </li>
             </ul>
           </div>
 
