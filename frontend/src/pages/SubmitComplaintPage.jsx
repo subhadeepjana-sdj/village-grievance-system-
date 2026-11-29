@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import api from '../api/client';
 import { 
   PlusCircle, 
@@ -51,7 +52,9 @@ const SubmitComplaintPage = () => {
   const [error, setError] = useState('');
   const [submittedComplaint, setSubmittedComplaint] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [duplicateWarnings, setDuplicateWarnings] = useState([]);
 
+  const { i18n } = useTranslation();
   const navigate = useNavigate();
 
   const handleFileChange = (e) => {
@@ -82,6 +85,17 @@ const SubmitComplaintPage = () => {
       setError('Please provide a specific street, landmark, or location.');
       return;
     }
+    if (step === 4) {
+      api
+        .post('/complaints/check-duplicates', {
+          category,
+          title: title.trim(),
+          description: description.trim(),
+          location: `${ward}, ${location.trim()}`,
+        })
+        .then((res) => setDuplicateWarnings(res.data?.matches || []))
+        .catch(() => setDuplicateWarnings([]));
+    }
     setError('');
     setStep(prev => prev + 1);
   };
@@ -104,6 +118,8 @@ const SubmitComplaintPage = () => {
       formData.append('description', description.trim());
       formData.append('priority', priority);
       formData.append('location', fullLocation);
+      formData.append('submission_channel', 'WEB_PORTAL');
+      formData.append('source_language', (i18n.language || 'en').slice(0, 2));
       if (file) {
         formData.append('file', file);
       }
@@ -504,6 +520,22 @@ const SubmitComplaintPage = () => {
                 </div>
               )}
             </div>
+
+            {duplicateWarnings.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
+                <p className="font-bold">
+                  Potential Existing Grievance Found ({Math.round((duplicateWarnings[0].similarity_score || 0) * 100)}% similar)
+                </p>
+                {duplicateWarnings.slice(0, 2).map((m) => (
+                  <p key={m.complaint_id} className="text-[11px]">
+                    <span className="font-mono font-bold">{m.complaint_number}</span> ({m.status}): {m.title}
+                  </p>
+                ))}
+                <p className="text-[11px] text-amber-800">
+                  You may still submit if your issue is distinct — it will be tagged for Panchayat review cleanly without automatic rejection.
+                </p>
+              </div>
+            )}
 
             <div className="pt-4 flex items-center justify-between">
               <button

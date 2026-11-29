@@ -1,0 +1,17 @@
+{
+  "name": "GEO CIVIC — Village Grievance Redressal",
+  "short_name": "GEO CIVIC",
+  "description": "Evidence-Grounded Village Grievance Redressal & Citizen Help Portal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F0F4F9",
+  "theme_color": "#0047BA",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

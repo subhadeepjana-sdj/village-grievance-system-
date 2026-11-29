@@ -523,6 +523,16 @@ export const ComplaintDetailPage = () => {
               <span className="text-xs font-bold px-2.5 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200">
                 {complaint.priority}
               </span>
+              {complaint.submission_channel && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded bg-[#F1F5F9] text-[#334155]">
+                  {complaint.submission_channel.replace(/_/g, ' ')}
+                </span>
+              )}
+              {complaint.review_status && complaint.review_status !== 'CLEAR' && (
+                <span className="text-xs font-bold px-2.5 py-1 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                  Review: {complaint.review_status.replace(/_/g, ' ')}
+                </span>
+              )}
             </div>
 
             <h1 className="text-xl sm:text-2xl font-black text-[#1A202C]">{complaint.title}</h1>

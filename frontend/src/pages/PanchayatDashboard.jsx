@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/client';
+import ModerationChannelsPanel from '../components/admin/ModerationChannelsPanel';
 import {
   Building2,
   Search,
@@ -80,6 +81,7 @@ export const PanchayatDashboard = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [panelTab, setPanelTab] = useState('triage');
 
   // Triage Drawer / Modal State
   const [triageComplaint, setTriageComplaint] = useState(null);
@@ -388,8 +390,28 @@ export const PanchayatDashboard = () => {
           </p>
         </div>
 
-        {/* Quick Summary Pill Stats */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Quick Summary Pill Stats & Mode Switcher */}
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            <button
+              type="button"
+              onClick={() => setPanelTab('triage')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                panelTab === 'triage' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Triage Queue
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelTab('moderation')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                panelTab === 'moderation' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Screening &amp; Channels
+            </button>
+          </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-center">
             <span className="block text-lg font-black text-slate-900">{complaints.length}</span>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Cases</span>
@@ -402,6 +424,11 @@ export const PanchayatDashboard = () => {
           </div>
         </div>
       </div>
+
+      {panelTab === 'moderation' ? (
+        <ModerationChannelsPanel onIntakeCreated={fetchData} />
+      ) : (
+        <>
 
       {/* Success Notification */}
       {msg && (
@@ -1227,6 +1254,8 @@ export const PanchayatDashboard = () => {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
 
     </div>

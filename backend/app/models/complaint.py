@@ -1,7 +1,7 @@
 import enum
 import datetime
 # pyrefly: ignore [missing-import]
-from sqlalchemy import Column, Integer, String, Text, DateTime, Enum, ForeignKey
+from sqlalchemy import Boolean, Column, Integer, Float, String, Text, DateTime, Enum, ForeignKey
 # pyrefly: ignore [missing-import]
 from sqlalchemy.orm import relationship
 from app.database.session import Base
@@ -40,6 +40,15 @@ class Complaint(Base):
     priority = Column(Enum(ComplaintPriority), default=ComplaintPriority.MEDIUM, nullable=False)
     expected_resolution_date = Column(DateTime, nullable=True)  # Confirmed resolution date (or NULL if pending)
     file_path = Column(String(255), nullable=True)
+    submission_channel = Column(String(40), nullable=False, default="WEB_PORTAL", index=True)
+    channel_reference_id = Column(String(120), nullable=True)
+    source_language = Column(String(10), nullable=True, default="en")
+    duplicate_score = Column(Float, nullable=True)
+    potential_duplicate_of_id = Column(Integer, nullable=True)
+    is_flagged_spam = Column(Boolean, nullable=False, default=False, index=True)
+    spam_score = Column(Float, nullable=True)
+    spam_reason = Column(Text, nullable=True)
+    review_status = Column(String(30), nullable=False, default="CLEAR", index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 

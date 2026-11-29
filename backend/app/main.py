@@ -8,7 +8,7 @@ from app.config import settings
 from app.database.session import engine, Base
 from app.database.mongodb import mongodb_service
 from app.database.seed_data import seed_database
-from app.api import auth, users, complaints, departments, documents, ai, admin, research, verification_center, knowledge_base, audit, feedback, model_config, media, notifications, grievance_lifecycle, governance, operations, public_portal, analytics
+from app.api import auth, users, complaints, departments, documents, ai, admin, research, verification_center, knowledge_base, audit, feedback, model_config, media, notifications, grievance_lifecycle, governance, operations, public_portal, analytics, channels_moderation
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("uvicorn.error")
@@ -54,6 +54,7 @@ app.include_router(governance.router, prefix=settings.API_V1_STR)
 app.include_router(operations.router, prefix=settings.API_V1_STR)
 app.include_router(public_portal.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
+app.include_router(channels_moderation.router, prefix=settings.API_V1_STR)
 
 @app.on_event("startup")
 def startup_event():

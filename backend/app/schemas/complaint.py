@@ -46,6 +46,15 @@ class ComplaintOut(BaseModel):
     priority: ComplaintPriority
     file_path: Optional[str] = None
     expected_resolution_date: Optional[datetime] = None
+    submission_channel: str = "WEB_PORTAL"
+    channel_reference_id: Optional[str] = None
+    source_language: Optional[str] = "en"
+    duplicate_score: Optional[float] = None
+    potential_duplicate_of_id: Optional[int] = None
+    is_flagged_spam: bool = False
+    spam_score: Optional[float] = None
+    spam_reason: Optional[str] = None
+    review_status: str = "CLEAR"
     created_at: datetime
     updated_at: datetime
     

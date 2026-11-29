@@ -14,6 +14,7 @@ from app.models.governance import Officer
 from app.models.grievance_lifecycle import ResolutionReport
 from app.schemas.complaint import ComplaintOut, ComplaintUpdate, ComplaintStatusHistoryOut
 from app.services.notification_service import notify_event, get_category_sla_hours
+from app.services.screening_service import screen_complaint_submission
 from app.models.notification import NotificationCategory, NotificationSeverity
 from app.utils.file_upload import save_uploaded_file
 
@@ -32,6 +33,8 @@ def create_complaint(
     location: Optional[str] = Form(None),
     village_id: Optional[int] = Form(None),
     priority: Optional[str] = Form("MEDIUM"),
+    submission_channel: Optional[str] = Form("WEB_PORTAL"),
+    source_language: Optional[str] = Form("en"),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -46,6 +49,17 @@ def create_complaint(
     sla_hours = int(sla_policy.sla_hours or 48)
     expected_deadline = datetime.datetime.utcnow() + datetime.timedelta(hours=sla_hours)
 
+    screening = screen_complaint_submission(
+        db,
+        title=title,
+        description=description,
+        category=category,
+        location=location,
+    )
+    clean_channel = (submission_channel or "WEB_PORTAL").strip().upper()
+    if clean_channel not in ("WEB_PORTAL", "WALK_IN_DESK", "KIOSK_API", "HELPLINE_ASSISTED"):
+        clean_channel = "WEB_PORTAL"
+
     complaint = Complaint(
         complaint_number=c_num,
         user_id=current_user.id,
@@ -58,6 +72,14 @@ def create_complaint(
         priority=p_enum,
         file_path=file_rel_path,
         expected_resolution_date=expected_deadline,
+        submission_channel=clean_channel,
+        source_language=(source_language or "en").strip()[:10],
+        duplicate_score=screening["duplicate_score"],
+        potential_duplicate_of_id=screening["potential_duplicate_of_id"],
+        is_flagged_spam=screening["is_flagged_spam"],
+        spam_score=screening["spam_score"],
+        spam_reason=screening["spam_reason"],
+        review_status=screening["review_status"],
     )
     db.add(complaint)
     db.commit()
@@ -132,6 +154,24 @@ def create_complaint(
             action_label="Review duplicate",
             requires_action=True,
             group_key=f"duplicate_complaint:{complaint.complaint_number}",
+        )
+
+    if screening["review_status"] == "PENDING_REVIEW":
+        notify_event(
+            db,
+            title="Flagged complaint requires human review",
+            message=(
+                f"{complaint.complaint_number}: {screening['spam_reason'] or 'High semantic duplicate match'} "
+                f"(auto-rejection disabled; staff review required)."
+            ),
+            category=NotificationCategory.COMPLAINT.value,
+            severity=NotificationSeverity.WARNING.value,
+            related_complaint_id=complaint.id,
+            related_complaint_number=complaint.complaint_number,
+            action_url="/panchayat/dashboard",
+            action_label="Open Moderation Queue",
+            requires_action=True,
+            group_key=f"moderation:{complaint.complaint_number}",
         )
 
     # Emit Citizen submission confirmation (Trigger 1)
@@ -542,6 +582,15 @@ def _mongo_doc_to_complaint_out(doc: Dict[str, Any]) -> ComplaintOut:
         priority=pr_enum,
         file_path=doc.get("file_path"),
         expected_resolution_date=doc.get("expected_resolution_date"),
+        submission_channel=doc.get("submission_channel") or "WEB_PORTAL",
+        channel_reference_id=doc.get("channel_reference_id"),
+        source_language=doc.get("source_language") or "en",
+        duplicate_score=doc.get("duplicate_score"),
+        potential_duplicate_of_id=doc.get("potential_duplicate_of_id"),
+        is_flagged_spam=bool(doc.get("is_flagged_spam", False)),
+        spam_score=doc.get("spam_score"),
+        spam_reason=doc.get("spam_reason"),
+        review_status=doc.get("review_status") or "CLEAR",
         created_at=created_at,
         updated_at=updated_at,
         citizen_name=doc.get("citizen_name") or "Citizen",
@@ -568,6 +617,15 @@ def _build_complaint_out(c: Complaint) -> ComplaintOut:
         priority=c.priority,
         file_path=c.file_path,
         expected_resolution_date=c.expected_resolution_date,
+        submission_channel=c.submission_channel or "WEB_PORTAL",
+        channel_reference_id=c.channel_reference_id,
+        source_language=c.source_language or "en",
+        duplicate_score=c.duplicate_score,
+        potential_duplicate_of_id=c.potential_duplicate_of_id,
+        is_flagged_spam=bool(c.is_flagged_spam),
+        spam_score=c.spam_score,
+        spam_reason=c.spam_reason,
+        review_status=c.review_status or "CLEAR",
         created_at=c.created_at,
         updated_at=c.updated_at,
         citizen_name=c.citizen.name if c.citizen else "Citizen",
