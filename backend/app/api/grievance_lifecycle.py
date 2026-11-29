@@ -386,6 +386,21 @@ def send_complaint_reminder(
         group_key=f"reminder:{c.complaint_number}",
         allow_grouping=False,
     )
+    if c.assigned_officer and c.assigned_officer.user_id:
+        notify_event(
+            db,
+            title=f"Action Reminder #{reminder.reminder_number} on Assigned Complaint",
+            message=f"{c.complaint_number}: {current_user.name} sent a reminder: {reminder.message}",
+            category=NotificationCategory.DEADLINE_ESCALATION.value,
+            severity=NotificationSeverity.WARNING.value,
+            recipient_id=c.assigned_officer.user_id,
+            recipient_role="DEPARTMENT_OFFICIAL",
+            related_complaint_id=c.id,
+            related_complaint_number=c.complaint_number,
+            action_url=f"/track?id={c.complaint_number}",
+            action_label="Review & acknowledge",
+            requires_action=True,
+        )
     notify_event(
         db,
         title=f"Reminder sent for {c.complaint_number}",
@@ -649,6 +664,21 @@ def respond_to_clarification(
         action_label="View response",
         requires_action=True,
     )
+    if c.assigned_officer and c.assigned_officer.user_id and c.assigned_officer.user_id != cl.requested_by_id:
+        notify_event(
+            db,
+            title="Citizen responded to clarification",
+            message=f"{current_user.name} replied on your assigned grievance {c.complaint_number}.",
+            category=NotificationCategory.COMPLAINT.value,
+            severity=NotificationSeverity.WARNING.value,
+            recipient_id=c.assigned_officer.user_id,
+            recipient_role="DEPARTMENT_OFFICIAL",
+            related_complaint_id=c.id,
+            related_complaint_number=c.complaint_number,
+            action_url=f"/track?id={c.complaint_number}",
+            action_label="Review response",
+            requires_action=True,
+        )
     record_audit_event(
         db,
         event_type="USER_ACTION",
@@ -1062,8 +1092,8 @@ def file_appeal(
         raise HTTPException(status_code=403, detail="Only the complainant citizen can file an appeal.")
 
     cur_status = c.status.value if hasattr(c.status, "value") else str(c.status)
-    if cur_status not in ("RESOLVED", "CLOSED"):
-        raise HTTPException(status_code=400, detail="Appeals can only be filed for resolved or closed complaints.")
+    if cur_status not in ("RESOLVED", "CLOSED", "REJECTED"):
+        raise HTTPException(status_code=400, detail="Appeals can only be filed for resolved, closed, or rejected complaints.")
     if not reason.strip() or len(reason.strip()) < 10:
         raise HTTPException(status_code=422, detail="Please explain why you disagree with the resolution (min 10 characters).")
 
@@ -1134,6 +1164,57 @@ def file_appeal(
         action_url="/citizen/appeals",
         action_label="Track appeal",
     )
+
+    # Directly alert an eligible non-conflicted Appellate Authority for this department (or Apex authority)
+    conflict_ids = _get_appeal_conflict_user_ids(db, c.id)
+    appellate_candidates = (
+        db.query(AppellateAuthority)
+        .options(joinedload(AppellateAuthority.officer))
+        .filter(AppellateAuthority.is_active.is_(True))
+        .order_by(AppellateAuthority.authority_level.asc())
+        .all()
+    )
+    notified_appellate = False
+    for auth in appellate_candidates:
+        if auth.department_id is not None and auth.department_id != c.department_id:
+            continue
+        off = auth.officer
+        if off and off.is_active and off.user_id and off.user_id not in conflict_ids:
+            notify_event(
+                db,
+                title=f"Appellate Case {appeal.appeal_number} Ready for Review",
+                message=f"Conflict-checked appeal against {c.complaint_number} assigned for L{auth.authority_level} appellate scrutiny.",
+                category=NotificationCategory.COMPLAINT.value,
+                severity=NotificationSeverity.WARNING.value,
+                recipient_id=off.user_id,
+                recipient_role="APPELLATE_OFFICER",
+                related_complaint_id=c.id,
+                related_complaint_number=c.complaint_number,
+                action_url="/admin/appeals",
+                action_label="Open Appeals Desk",
+                requires_action=True,
+            )
+            notified_appellate = True
+            break
+    if not notified_appellate:
+        for auth in appellate_candidates:
+            off = auth.officer
+            if off and off.is_active and off.user_id and off.user_id not in conflict_ids:
+                notify_event(
+                    db,
+                    title=f"Appellate Case {appeal.appeal_number} Ready for Review",
+                    message=f"Conflict-checked appeal against {c.complaint_number} requires appellate scrutiny.",
+                    category=NotificationCategory.COMPLAINT.value,
+                    severity=NotificationSeverity.WARNING.value,
+                    recipient_id=off.user_id,
+                    recipient_role="APPELLATE_OFFICER",
+                    related_complaint_id=c.id,
+                    related_complaint_number=c.complaint_number,
+                    action_url="/admin/appeals",
+                    action_label="Open Appeals Desk",
+                    requires_action=True,
+                )
+                break
     record_audit_event(
         db,
         event_type="USER_ACTION",

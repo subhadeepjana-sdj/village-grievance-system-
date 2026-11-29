@@ -1515,6 +1515,14 @@ export const ComplaintDetailPage = () => {
                     </span>
                   </div>
                   <p className="text-[#1A202C]">{a.reason}</p>
+                  {a.assigned_officer_name && (
+                    <p className="text-[#475569] font-semibold">
+                      Reviewing Appellate Authority: <span className="text-[#1A202C]">{a.assigned_officer_name}</span>{' '}
+                      <span className="ml-1 inline-block px-2 py-0.5 rounded bg-blue-50 text-[#0047BA] text-[10px]">
+                        Conflict-Checked
+                      </span>
+                    </p>
+                  )}
                   {a.decision_reason && (
                     <p className="text-emerald-800 font-semibold">Decision Reason: {a.decision_reason}</p>
                   )}
