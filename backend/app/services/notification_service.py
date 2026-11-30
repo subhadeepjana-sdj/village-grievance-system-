@@ -321,18 +321,24 @@ def record_audit_event(
     action: str,
     entity_type: str,
     entity_id: str,
-    actor: Optional[User],
+    actor: Optional[User] = None,
+    actor_id: Optional[int] = None,
+    actor_role: Optional[str] = None,
     old_value: Optional[str] = None,
     new_value: Optional[str] = None,
     description: Optional[str] = None,
 ) -> None:
     """Persist tamper-evident AuditEvent to SQLAlchemy and MongoDB safely."""
     try:
-        actor_id = actor.id if actor else None
-        actor_role = (actor.role.value if hasattr(actor.role, "value") else str(actor.role)) if actor else None
+        resolved_actor_id = actor_id if actor_id is not None else (actor.id if actor else None)
+        resolved_actor_role = (
+            actor_role
+            if actor_role is not None
+            else ((actor.role.value if hasattr(actor.role, "value") else str(actor.role)) if actor else None)
+        )
         ev = AuditEvent(
-            actor_id=actor_id,
-            actor_role=actor_role,
+            actor_id=resolved_actor_id,
+            actor_role=resolved_actor_role,
             event_type=event_type,
             action=action,
             entity_type=entity_type,
@@ -348,8 +354,8 @@ def record_audit_event(
             "action": action,
             "entity_type": entity_type,
             "entity_id": str(entity_id),
-            "actor_id": actor_id,
-            "actor_role": actor_role,
+            "actor_id": resolved_actor_id,
+            "actor_role": resolved_actor_role,
             "old_value": old_value,
             "new_value": new_value,
             "description": description,
