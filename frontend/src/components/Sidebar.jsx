@@ -98,30 +98,6 @@ const FeedbackIcon = () => (
   </svg>
 );
 
-const ResearchIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 2v7.31M14 2v7.31M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0"/>
-    <circle cx="12" cy="15" r="1.5" fill="currentColor"/>
-  </svg>
-);
-
-const ExperimentsIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
-    <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
-    <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
-    <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
-  </svg>
-);
-
-const DatasetIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-    <polyline points="2 17 12 22 22 17"/>
-    <polyline points="2 12 12 17 22 12"/>
-  </svg>
-);
-
 const EvalReportsIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -192,15 +168,6 @@ const NAVIGATION_SECTIONS = [
     ]
   },
   {
-    category: "RESEARCH & EVALUATION",
-    items: [
-      { name: "Research Dashboard",             label: "Research Dashboard",             to: "/research",           Icon: ResearchIcon },
-      { name: "Experiments & Model Comparison", label: "Experiments & Model Comparison", to: "/research/dashboard", Icon: ExperimentsIcon },
-      { name: "Evaluation Dataset",             label: "Evaluation Dataset",             to: "/knowledge-base",     Icon: DatasetIcon },
-      { name: "Evaluation Reports",             label: "Evaluation Reports",             to: "/research",           Icon: EvalReportsIcon },
-    ]
-  },
-  {
     category: "ADMINISTRATION",
     items: [
       { name: "Users & Roles",          label: "Officers & Roles",       to: "/admin/officers",      Icon: UsersIcon },
@@ -260,8 +227,7 @@ const Sidebar = () => {
     if (path === "/panchayat/dashboard") return "Complaints";
     if (path === "/track") return "Track Grievance";
     if (path === "/department/dashboard") return "Departments & Escalations";
-    if (path === "/research") return "Reports & Analytics";
-    if (path === "/research/dashboard") return "Experiments & Model Comparison";
+    if (path === "/research" || path === "/research/dashboard") return "Reports & Analytics";
     if (path === "/knowledge-base") return "Knowledge Base";
     if (path === "/ai-assistant") return "AI Feedback & Error Review";
     return "Dashboard";
