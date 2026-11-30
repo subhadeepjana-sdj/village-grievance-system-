@@ -159,9 +159,19 @@ def register(user_in: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 def login(login_in: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == login_in.email).first()
+    ident = login_in.email.strip()
+    user = db.query(User).filter(User.email.ilike(ident)).first()
     if not user:
-        user = _sync_user_from_mongo(login_in.email, db)
+        norm_digits = "".join(ch for ch in ident if ch.isdigit())
+        if len(norm_digits) >= 7:
+            candidates = db.query(User).filter(User.phone.isnot(None)).all()
+            for cand in candidates:
+                cand_digits = "".join(ch for ch in (cand.phone or "") if ch.isdigit())
+                if cand_digits and (cand_digits == norm_digits or cand_digits.endswith(norm_digits)):
+                    user = cand
+                    break
+    if not user:
+        user = _sync_user_from_mongo(ident, db)
     if not user or not verify_password(login_in.password, user.password_hash):
         record_failed_login(db, login_in.email)
         raise HTTPException(

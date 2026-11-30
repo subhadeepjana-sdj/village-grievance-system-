@@ -1,39 +1,44 @@
 import React, { useState } from 'react';
-import { 
-  ShieldCheck, 
-  AlertTriangle, 
-  HelpCircle, 
-  Sparkles, 
-  Database, 
-  ChevronDown, 
-  ChevronUp, 
-  FileText, 
-  CheckCircle2, 
-  XCircle, 
-  Info, 
-  ExternalLink 
+import {
+  ShieldCheck,
+  AlertTriangle,
+  HelpCircle,
+  Sparkles,
+  Database,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
-import { AIResponseData, EvidenceItem, ClaimVerification } from '../../types';
+import { AIResponseData } from '../../types';
+import { Badge, Progress } from '../ui';
 
 interface AIResponseCardProps {
   data?: AIResponseData;
   isVerifying?: boolean;
 }
 
+const getVerdictLabel = (status: string) => {
+  const s = (status || '').toUpperCase();
+  if (s === 'SUPPORTED' || s === 'ENTAILMENT') return 'Entailment · Supported';
+  if (s === 'CONTRADICTED' || s === 'CONTRADICTION') return 'Contradiction';
+  return 'Neutral · Insufficient';
+};
+
 export const AIResponseCard: React.FC<AIResponseCardProps> = ({ data, isVerifying }) => {
   const [showSources, setShowSources] = useState(false);
   const [showClaimTable, setShowClaimTable] = useState(false);
 
-  // Verifying / Loading State
   if (isVerifying) {
     return (
-      <div className="p-5 rounded-2xl bg-[#FFFFFF] border border-[#DDE8DD] shadow-sm space-y-3 animate-pulse">
-        <div className="flex items-center gap-2 text-xs text-[#153D32] font-semibold">
-          <Sparkles className="w-4 h-4 text-[#153D32] animate-spin" />
-          <span>Executing Hybrid Retrieval & NLI Hallucination Verification...</span>
+      <div className="p-5 rounded-2xl bg-[#0B132B] text-white border border-cyan-500/30 shadow-lg space-y-3 animate-pulse">
+        <div className="flex items-center gap-2 text-xs text-cyan-300 font-semibold">
+          <Sparkles className="w-4 h-4 animate-spin" />
+          <span>Executing Hybrid Retrieval &amp; NLI Hallucination Verification...</span>
         </div>
-        <div className="h-4 bg-[#EFF5EF] rounded w-5/6" />
-        <div className="h-4 bg-[#EFF5EF] rounded w-3/5" />
+        <div className="h-3.5 bg-slate-800 rounded w-5/6" />
+        <div className="h-3.5 bg-slate-800 rounded w-3/5" />
       </div>
     );
   }
@@ -41,77 +46,79 @@ export const AIResponseCard: React.FC<AIResponseCardProps> = ({ data, isVerifyin
   if (!data) return null;
 
   const { decision, verification_status, answer, confidence, evidences = [], verification_results = [] } = data;
-  const normStatus = verification_status || (decision === 'SHOW' ? 'SUPPORTED' : decision === 'CORRECT' ? 'CONTRADICTED' : 'INSUFFICIENT_EVIDENCE');
+  const normStatus =
+    verification_status ||
+    (decision === 'SHOW' ? 'SUPPORTED' : decision === 'CORRECT' ? 'CONTRADICTED' : 'INSUFFICIENT_EVIDENCE');
 
-  // State 1: Supported / Evidence Verified
   if (normStatus === 'SUPPORTED' || decision === 'SHOW') {
     return (
-      <div className="p-6 rounded-2xl bg-[#FFFFFF] border border-[#E5E7DF] shadow-sm space-y-4">
-        
-        {/* Verification Status Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E7DF]">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
-            <ShieldCheck className="w-4 h-4 text-[#065F46]" />
-            <span>✓ Verified by Grounded Evidence</span>
-          </div>
+      <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-teal-500/30 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <Badge variant="supported">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Verified by Grounded Evidence
+          </Badge>
 
-          <div className="flex items-center gap-3 text-xs text-[#69736D]">
+          <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
             {confidence > 0 && (
-              <span className="font-mono text-xs">
-                Faithfulness: <strong className="text-[#065F46]">{confidence}%</strong>
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px]">
+                  Confidence: <strong className="text-teal-600 dark:text-teal-300">{confidence}%</strong>
+                </span>
+                <div className="w-16">
+                  <Progress value={confidence} color="teal" className="h-1.5" />
+                </div>
+              </div>
             )}
-            <span className="text-[11px] px-2 py-0.5 rounded bg-[#EFF5EF] text-[#153D32] font-semibold">
-              Decision: SHOW
-            </span>
+            <Badge variant="teal">Decision: SHOW</Badge>
           </div>
         </div>
 
-        {/* Answer Content */}
-        <div className="text-sm leading-relaxed text-[#17221F] font-body whitespace-pre-wrap">
+        <div className="text-sm leading-relaxed text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
           {answer}
         </div>
 
-        {/* Interactive Verification Breakdown Accordion */}
-        <div className="pt-2 border-t border-[#E5E7DF] space-y-2">
-          <div className="flex items-center gap-2">
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => setShowSources(!showSources)}
-              className="text-xs font-semibold text-[#153D32] hover:text-[#0E2922] transition flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EFF5EF] border border-[#DDE8DD]"
+              className="text-xs font-semibold text-cyan-700 dark:text-cyan-300 transition flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-200 dark:border-cyan-500/30 cursor-pointer"
             >
-              <Database className="w-3.5 h-3.5 text-[#153D32]" />
-              <span>Grounded Sources ({evidences.length})</span>
-              {showSources ? <ChevronUp className="w-3.5 h-3.5 ml-1" /> : <ChevronDown className="w-3.5 h-3.5 ml-1" />}
+              <Database className="w-3.5 h-3.5" />
+              <span>Retrieved Evidence ({evidences.length})</span>
+              {showSources ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
 
             {verification_results.length > 0 && (
               <button
+                type="button"
                 onClick={() => setShowClaimTable(!showClaimTable)}
-                className="text-xs font-semibold text-[#404B46] hover:text-[#17221F] transition flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F7F6F0] border border-[#E5E7DF]"
+                className="text-xs font-semibold text-violet-700 dark:text-violet-300 transition flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-500/15 border border-violet-200 dark:border-violet-500/30 cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>NLI Claims ({verification_results.length})</span>
-                {showClaimTable ? <ChevronUp className="w-3.5 h-3.5 ml-1" /> : <ChevronDown className="w-3.5 h-3.5 ml-1" />}
+                <span>Extracted Claims ({verification_results.length})</span>
+                {showClaimTable ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
             )}
           </div>
 
-          {/* Expanded Sources Drawer */}
           {showSources && (
-            <div className="space-y-2 pt-2 animate-civic-fade">
+            <div className="space-y-2 pt-2">
               {evidences.map((ev, i) => (
-                <div key={i} className="p-3.5 rounded-xl bg-[#F7F6F0] border border-[#E5E7DF] text-xs space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-[#69736D]">
-                    <span className="font-bold text-[#153D32]">
+                <div
+                  key={i}
+                  className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700/70 text-xs space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="font-bold text-cyan-700 dark:text-cyan-300">
                       Source #{i + 1}: {ev.source_type || 'Official Record'}
                     </span>
-                    {ev.similarity_score && (
-                      <span className="font-mono text-[#404B46] bg-[#FFFFFF] px-2 py-0.5 rounded border border-[#E5E7DF]">
-                        Retrieval Sim: {ev.similarity_score}
-                      </span>
+                    {ev.similarity_score != null && (
+                      <Badge variant="cyan">Sim: {ev.similarity_score}</Badge>
                     )}
                   </div>
-                  <p className="text-[#17221F] text-xs leading-relaxed italic bg-[#FFFFFF] p-2.5 rounded-lg border border-[#E5E7DF]">
+                  <p className="text-slate-800 dark:text-slate-200 text-xs leading-relaxed italic bg-white dark:bg-[#0B132B] p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
                     "{ev.evidence_text}"
                   </p>
                 </div>
@@ -119,130 +126,116 @@ export const AIResponseCard: React.FC<AIResponseCardProps> = ({ data, isVerifyin
             </div>
           )}
 
-          {/* Expanded NLI Claims Table */}
           {showClaimTable && verification_results.length > 0 && (
-            <div className="mt-3 overflow-x-auto border border-[#E5E7DF] rounded-xl bg-[#FFFFFF] text-xs animate-civic-fade">
+            <div className="mt-3 overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-[#081026] text-xs">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F7F6F0] border-b border-[#E5E7DF] text-[11px] font-bold text-[#69736D] uppercase tracking-wider">
+                  <tr className="bg-slate-50 dark:bg-[#111C3D] border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     <th className="p-2.5">Candidate Claim</th>
-                    <th className="p-2.5">Retrieved Evidence</th>
-                    <th className="p-2.5">NLI Verdict</th>
+                    <th className="p-2.5">Verification Rationale</th>
+                    <th className="p-2.5">NLI Label</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5E7DF]">
-                  {verification_results.map((vr, idx) => (
-                    <tr key={idx} className="hover:bg-[#F7F6F0]/60">
-                      <td className="p-2.5 font-medium text-[#17221F]">{vr.claim}</td>
-                      <td className="p-2.5 text-[#69736D] text-[11px]">{vr.reason || 'Record match'}</td>
-                      <td className="p-2.5">
-                        <span className="inline-flex items-center gap-1 font-bold text-[11px] px-2 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
-                          <CheckCircle2 className="w-3 h-3" /> SUPPORTED
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {verification_results.map((vr, idx) => {
+                    const resUpper = String(vr.verification_result || 'SUPPORTED').toUpperCase();
+                    const variant =
+                      resUpper === 'CONTRADICTED'
+                        ? 'contradicted'
+                        : resUpper === 'INSUFFICIENT_EVIDENCE'
+                          ? 'neutral'
+                          : 'supported';
+                    return (
+                      <tr key={idx}>
+                        <td className="p-2.5 font-medium text-slate-900 dark:text-slate-100">{vr.claim}</td>
+                        <td className="p-2.5 text-slate-600 dark:text-slate-400 text-[11px]">
+                          {vr.reason || 'Record match'}
+                        </td>
+                        <td className="p-2.5">
+                          <Badge variant={variant}>
+                            <CheckCircle2 className="w-3 h-3" /> {getVerdictLabel(resUpper)}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </div>
-
       </div>
     );
   }
 
-  // State 2: Contradicted & Corrected
   if (normStatus === 'CONTRADICTED' || decision === 'CORRECT') {
     return (
-      <div className="p-6 rounded-2xl bg-[#FFFFFF] border-2 border-[#FECACA] shadow-sm space-y-4">
-        
-        {/* Warning Banner */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#FEE2E2]">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
-            <AlertTriangle className="w-4 h-4 text-[#991B1B]" />
-            <span>⚠ Contradiction Detected — Response Corrected</span>
-          </div>
-          <span className="text-[11px] px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] font-semibold">
-            Decision: CORRECT
-          </span>
+      <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border-2 border-rose-300 dark:border-rose-500/40 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-rose-100 dark:border-rose-900/50">
+          <Badge variant="contradicted">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Contradiction Detected — Response Auto-Corrected
+          </Badge>
+          <Badge variant="contradicted">Decision: CORRECT</Badge>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] leading-relaxed">
-          <strong>Hallucination Intercepted:</strong> The raw language model generated a claim that contradicted verified Gram Panchayat records. The verified response below has been automatically bound to facts.
+        <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-xs text-rose-900 dark:text-rose-200 leading-relaxed">
+          <strong>Hallucination Intercepted:</strong> The initial candidate contained a claim that contradicted verified Gram Panchayat records. The delivered response below is grounded strictly in retrieved evidence.
         </div>
 
-        {/* Corrected Answer */}
-        <div className="text-sm leading-relaxed text-[#17221F] font-body whitespace-pre-wrap">
+        <div className="text-sm leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap">
           {answer}
         </div>
 
-        {/* Claim Comparison Table */}
-        <div className="overflow-x-auto border border-[#E5E7DF] rounded-xl bg-[#FFFFFF] text-xs">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-[#F7F6F0] border-b border-[#E5E7DF] text-[11px] font-bold text-[#69736D] uppercase tracking-wider">
-                <th className="p-2.5">Candidate Claim</th>
-                <th className="p-2.5">Retrieved Evidence</th>
-                <th className="p-2.5">Outcome</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5E7DF]">
-              {verification_results.length > 0 ? (
-                verification_results.map((vr, idx) => (
+        {verification_results.length > 0 && (
+          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-[#081026] text-xs">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-[#111C3D] border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  <th className="p-2.5">Candidate Claim</th>
+                  <th className="p-2.5">Retrieved Ground Truth</th>
+                  <th className="p-2.5">NLI Outcome</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {verification_results.map((vr, idx) => (
                   <tr key={idx}>
-                    <td className="p-2.5 line-through text-[#991B1B] font-medium">{vr.claim}</td>
-                    <td className="p-2.5 text-[#065F46] font-medium">{vr.reason || 'Verified Ground Truth'}</td>
+                    <td className="p-2.5 line-through text-rose-700 dark:text-rose-300 font-medium">{vr.claim}</td>
+                    <td className="p-2.5 text-teal-700 dark:text-teal-300 font-medium">
+                      {vr.reason || 'Verified Ground Truth'}
+                    </td>
                     <td className="p-2.5">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
-                        <XCircle className="w-3 h-3" /> CONTRADICTED
-                      </span>
+                      <Badge variant="contradicted">
+                        <XCircle className="w-3 h-3" /> Contradiction
+                      </Badge>
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td className="p-2.5 line-through text-[#991B1B]">Road Department (Assigned)</td>
-                  <td className="p-2.5 text-[#065F46]">Village Water Department (Under Review)</td>
-                  <td className="p-2.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
-                      <XCircle className="w-3 h-3" /> CONTRADICTED
-                    </span>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     );
   }
 
-  // State 3: Insufficient Evidence / Honest Abstention
   return (
-    <div className="p-6 rounded-2xl bg-[#FFFFFF] border border-[#CBD5E1] shadow-sm space-y-4">
-      
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E7DF]">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1]">
-          <HelpCircle className="w-4 h-4 text-[#334155]" />
-          <span>Safe Abstention (Insufficient Verified Evidence)</span>
-        </div>
-        <span className="text-[11px] px-2 py-0.5 rounded bg-[#F1F5F9] text-[#334155] font-semibold">
-          Decision: ABSTAIN
-        </span>
+    <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <Badge variant="neutral">
+          <HelpCircle className="w-3.5 h-3.5" />
+          Safe Abstention (Neutral / Insufficient Evidence)
+        </Badge>
+        <Badge variant="neutral">Decision: ABSTAIN</Badge>
       </div>
 
-      <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
-        <p className="text-xs text-[#334155] leading-relaxed font-body">
-          <strong>Why this answer was abstained:</strong> The hallucination detection engine could not match this inquiry with sufficient verified Gram Panchayat documentation or complaint records. Rather than hallucinate an inaccurate answer, the system refuses to guess.
+      <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700/70">
+        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          <strong>Selective Abstention Active:</strong> The verification gate withheld speculative generation because indexed records lack sufficient grounded support for this inquiry.
         </p>
       </div>
 
-      <div className="text-xs text-[#69736D] leading-relaxed">
-        {answer}
-      </div>
-
+      <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{answer}</div>
     </div>
   );
 };

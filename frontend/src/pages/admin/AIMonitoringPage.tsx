@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
   adminService,
   AdminStatistics,
@@ -13,15 +15,37 @@ import {
   ActiveConfigBundle,
   KBStats,
 } from '../../services/adminService';
+import VerificationCenterWorkspace from '../../components/ai/VerificationCenterWorkspace';
+import { KpiCard, Card, CardHeader, CardTitle, CardDescription, CardContent, Badge } from '../../components/ui';
 import {
-  Bot, ShieldCheck, AlertTriangle, HelpCircle, Activity,
-  Clock, RefreshCw, Search, CheckCircle2, XCircle,
-  Database, ShieldAlert, Eye, X, Layers,
-  MessageSquareWarning, Cpu, ChevronRight
+  Bot,
+  ShieldCheck,
+  AlertTriangle,
+  HelpCircle,
+  Activity,
+  Clock,
+  RefreshCw,
+  Search,
+  CheckCircle2,
+  XCircle,
+  Database,
+  Eye,
+  X,
+  Layers,
+  MessageSquareWarning,
+  Cpu,
 } from 'lucide-react';
 import {
-  PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
-  BarChart, Bar, XAxis, YAxis, CartesianGrid
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
 } from 'recharts';
 
 export type BenchmarkConfigType = 'standalone' | 'rag' | 'nli';
@@ -58,7 +82,32 @@ const CATEGORIES: Array<string> = [
   'Govt Schemes',
 ];
 
+const VALID_TABS: MonitoringSubsection[] = [
+  'overview',
+  'verification',
+  'retrieval',
+  'latency',
+  'feedback',
+  'audit',
+  'models',
+];
+
+const normalizePct = (val?: number | null) => {
+  if (val == null || Number.isNaN(Number(val))) return 0;
+  const n = Number(val);
+  return n <= 1 ? Math.round(n * 1000) / 10 : Math.round(n * 10) / 10;
+};
+
+const normalizeNliDecimal = (val?: number | null) => {
+  if (val == null || Number.isNaN(Number(val))) return 'N/A';
+  const n = Number(val);
+  return n > 1 ? Number((n / 100).toFixed(2)) : Number(n.toFixed(2));
+};
+
 export const AIMonitoringPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab') as MonitoringSubsection | null;
+
   const [stats, setStats] = useState<AdminStatistics | null>(null);
   const [verifOverview, setVerifOverview] = useState<VerificationOverviewStats | null>(null);
   const [interactions, setInteractions] = useState<InteractionListItem[]>([]);
@@ -74,7 +123,9 @@ export const AIMonitoringPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [activeSubsection, setActiveSubsection] = useState<MonitoringSubsection>('overview');
+  const [activeSubsection, setActiveSubsection] = useState<MonitoringSubsection>(
+    tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'overview'
+  );
   const [benchmarkConfig, setBenchmarkConfig] = useState<BenchmarkConfigType>('nli');
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -87,13 +138,24 @@ export const AIMonitoringPage: React.FC = () => {
 
   const auditSectionRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    if (tabParam && VALID_TABS.includes(tabParam)) {
+      setActiveSubsection(tabParam);
+    }
+  }, [tabParam]);
+
+  const selectSubsection = (next: MonitoringSubsection) => {
+    setActiveSubsection(next);
+    setSearchParams(next === 'overview' ? {} : { tab: next });
+  };
+
   const fetchTelemetry = async () => {
     setRefreshing(true);
     try {
       const results = await Promise.allSettled([
         adminService.getStatistics(),
         adminService.getVerificationOverview(),
-        adminService.listInteractions({ page: 1, page_size: 10 }),
+        adminService.listInteractions({ page: 1, page_size: 25 }),
         adminService.listAdminFeedback({ page: 1, page_size: 10 }),
         adminService.getFeedbackStats(),
         adminService.listAuditEvents({ page: 1, page_size: 10 }),
@@ -106,7 +168,13 @@ export const AIMonitoringPage: React.FC = () => {
 
       if (results[0].status === 'fulfilled') setStats(results[0].value);
       if (results[1].status === 'fulfilled') setVerifOverview(results[1].value);
-      if (results[2].status === 'fulfilled') setInteractions(results[2].value.items || []);
+      if (results[2].status === 'fulfilled') {
+        const list = results[2].value.items || [];
+        setInteractions(list);
+        if (list.length > 0 && !selectedInteraction) {
+          openInteractionDetail(list[0].id);
+        }
+      }
       if (results[3].status === 'fulfilled') setFeedbackList(results[3].value.items || []);
       if (results[4].status === 'fulfilled') setFeedbackStats(results[4].value);
       if (results[5].status === 'fulfilled') setAuditEvents(results[5].value.items || []);
@@ -129,7 +197,7 @@ export const AIMonitoringPage: React.FC = () => {
     verdict: 'All' | 'Supported' | 'Contradicted' | 'Abstained',
     cat: 'All' | AuditItem['category'] = categoryFilter
   ) => {
-    setActiveSubsection('overview');
+    selectSubsection('overview');
     setFilterVerdict(verdict);
     setCategoryFilter(cat);
     setTimeout(() => {
@@ -143,7 +211,7 @@ export const AIMonitoringPage: React.FC = () => {
       const detail = await adminService.getInteractionDetail(id);
       setSelectedInteraction(detail);
     } catch {
-      // ignore if offline
+      // ignore offline
     } finally {
       setLoadingInteraction(false);
     }
@@ -178,9 +246,9 @@ export const AIMonitoringPage: React.FC = () => {
           configKey,
           category: 'AI Verification',
           question: inter.question,
-          evidence: `Claims: ${inter.supported_count || 0} supported, ${inter.contradicted_count || 0} contradicted, ${inter.insufficient_count || 0} insufficient (${inter.claim_count || 0} total)`,
+          evidence: `Claims: ${inter.supported_count || 0} entailment, ${inter.contradicted_count || 0} contradiction, ${inter.insufficient_count || 0} neutral (${inter.claim_count || 0} total)`,
           rawCandidate: inter.final_answer,
-          nliScore: inter.confidence != null ? Number((inter.confidence / 100).toFixed(2)) : 'N/A',
+          nliScore: normalizeNliDecimal(inter.confidence),
           verdict,
           finalAction,
         });
@@ -199,7 +267,7 @@ export const AIMonitoringPage: React.FC = () => {
           configKey: 'nli',
           category: a.model_name || 'AI Pipeline',
           question: `Trace #${a.query_id} (${a.trace_id || a.id})`,
-          evidence: `Claims: ${a.supported_claims || 0} supported, ${a.contradicted_claims || 0} contradicted, ${a.insufficient_claims || 0} insufficient`,
+          evidence: `Claims: ${a.supported_claims || 0} entailment, ${a.contradicted_claims || 0} contradiction, ${a.insufficient_claims || 0} neutral`,
           rawCandidate: `Decision: ${a.final_decision || 'UNKNOWN'}${a.abstention_reason ? ` — ${a.abstention_reason}` : ''}`,
           nliScore: a.total_claims ? `${a.supported_claims || 0}/${a.total_claims}` : 'N/A',
           verdict,
@@ -216,12 +284,6 @@ export const AIMonitoringPage: React.FC = () => {
   }, [interactions, aiRequestAudits]);
 
   const configMetrics = useMemo(() => {
-    const modeName =
-      benchmarkConfig === 'standalone'
-        ? 'Standalone LLM (Baseline)'
-        : benchmarkConfig === 'rag'
-          ? 'LLM + RAG'
-          : 'LLM + RAG + NLI Verification (Active)';
     const badge =
       benchmarkConfig === 'standalone'
         ? 'Baseline Configuration'
@@ -255,7 +317,9 @@ export const AIMonitoringPage: React.FC = () => {
     const contradictedPct = totalQueries > 0 ? pct(contradictedCount) : 0;
     const abstainPct = totalQueries > 0 ? pct(abstainCount) : 0;
 
-    const avgLatency = benchmarkConfig === 'nli' ? (apiStats?.average_response_time ?? 0) : 0;
+    const avgLatency = benchmarkConfig === 'nli'
+      ? (verifOverview?.avg_latency ?? apiStats?.average_response_time ?? 0)
+      : 0;
     const indexedDocs = kbStats?.total_documents ?? stats?.summary?.total_documents ?? 0;
 
     const domainCounts: Record<string, { category: string; faithful: number; contradicted: number; abstained: number }> = {};
@@ -267,8 +331,9 @@ export const AIMonitoringPage: React.FC = () => {
       else domainCounts[cat].abstained += 1;
     }
 
+    const avgConfPct = normalizePct(verifOverview?.avg_confidence ?? apiStats?.average_confidence ?? 0);
+
     return {
-      name: modeName,
       badge,
       totalQueries,
       supportedPct,
@@ -277,10 +342,8 @@ export const AIMonitoringPage: React.FC = () => {
       contradictedCount,
       abstainPct,
       abstainCount,
-      recallRate: indexedDocs > 0 ? `${Math.min(100, Math.round((verifOverview?.avg_confidence ?? apiStats?.average_confidence ?? 0) * 10) / 10)}%` : '0.0%',
-      recallSubtext: indexedDocs > 0 ? `${indexedDocs} indexed KB document(s)` : 'No KB documents indexed yet',
+      recallRate: indexedDocs > 0 ? `${Math.min(100, avgConfPct)}%` : '0.0%',
       latency: `${Number(avgLatency || 0).toFixed(2)}s`,
-      latencySubtext: totalQueries > 0 ? `Measured across ${totalQueries} live inference trace(s)` : 'No inference traces recorded yet',
       safetyBanner: {
         title: totalQueries > 0 ? 'Live Verification Guardrail:' : 'Clean Telemetry State:',
         description:
@@ -291,23 +354,24 @@ export const AIMonitoringPage: React.FC = () => {
       },
       pieData: totalQueries > 0
         ? [
-            { name: 'Supported (Faithful)', verdictKey: 'Supported' as const, value: supportedPct, count: supportedCount, color: '#15803D' },
-            { name: 'Contradiction Corrected', verdictKey: 'Contradicted' as const, value: contradictedPct, count: contradictedCount, color: '#DC2626' },
-            { name: 'Safe Abstentions', verdictKey: 'Abstained' as const, value: abstainPct, count: abstainCount, color: '#64748B' },
+            { name: 'Supported (Entailment)', verdictKey: 'Supported' as const, value: supportedPct, count: supportedCount, color: '#14B8A6' },
+            { name: 'Contradiction Corrected', verdictKey: 'Contradicted' as const, value: contradictedPct, count: contradictedCount, color: '#F43F5E' },
+            { name: 'Safe Abstentions (Neutral)', verdictKey: 'Abstained' as const, value: abstainPct, count: abstainCount, color: '#7C3AED' },
           ]
         : [
-            { name: 'No Queries Recorded', verdictKey: 'Supported' as const, value: 100, count: 0, color: '#E2E8F0' },
+            { name: 'No Queries Recorded', verdictKey: 'Supported' as const, value: 100, count: 0, color: '#334155' },
           ],
       barData: Object.values(domainCounts),
     };
   }, [benchmarkConfig, liveAuditLogs, stats, verifOverview, kbStats]);
 
   const filteredAuditLog = useMemo(() => {
-    return liveAuditLogs.filter(item => {
+    return liveAuditLogs.filter((item) => {
       const matchesVerdict = filterVerdict === 'All' || item.verdict === filterVerdict;
       const matchesCat = categoryFilter === 'All' || item.category === categoryFilter;
       const q = searchQuery.toLowerCase().trim();
-      const matchesSearch = !q ||
+      const matchesSearch =
+        !q ||
         item.id.toLowerCase().includes(q) ||
         item.question.toLowerCase().includes(q) ||
         item.evidence.toLowerCase().includes(q) ||
@@ -319,8 +383,8 @@ export const AIMonitoringPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="p-12 text-center text-[#69736D] text-sm animate-pulse max-w-6xl mx-auto flex flex-col items-center justify-center gap-3">
-        <Activity className="w-6 h-6 animate-spin text-[#15803D]" />
+      <div className="p-12 text-center text-slate-400 text-sm animate-pulse max-w-6xl mx-auto flex flex-col items-center justify-center gap-3">
+        <Activity className="w-7 h-7 animate-spin text-cyan-500" />
         <span>Connecting to NLI telemetry and hallucination audit stream...</span>
       </div>
     );
@@ -337,97 +401,109 @@ export const AIMonitoringPage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6 p-4 sm:p-8 max-w-7xl mx-auto">
-
-      {/* ─── Header Card with 3-Configuration Benchmark Switcher ───── */}
-      <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 sm:p-8 border-l-4 border-l-[#15803D] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold uppercase tracking-wider border border-emerald-200">
-            <Activity className="w-3.5 h-3.5 text-emerald-700" /> NLI Hallucination Telemetry
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            AI Pipeline Verification Telemetry
-          </h1>
-          <p className="text-sm text-slate-600 max-w-2xl leading-relaxed">
-            Real-time inference audit metrics tracking cross-encoder claim verification, Qdrant dense retrieval recall, and selective abstention gates.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-          <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-semibold">
-            <button
-              type="button"
-              id="benchmark-tab-standalone"
-              onClick={() => setBenchmarkConfig('standalone')}
-              className={`px-3 py-2 rounded-lg transition-all cursor-pointer ${
-                benchmarkConfig === 'standalone'
-                  ? 'bg-white text-slate-900 shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Standalone LLM (Baseline)
-            </button>
-            <button
-              type="button"
-              id="benchmark-tab-rag"
-              onClick={() => setBenchmarkConfig('rag')}
-              className={`px-3 py-2 rounded-lg transition-all cursor-pointer ${
-                benchmarkConfig === 'rag'
-                  ? 'bg-white text-slate-900 shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              LLM + RAG
-            </button>
-            <button
-              type="button"
-              id="benchmark-tab-nli"
-              onClick={() => setBenchmarkConfig('nli')}
-              className={`px-3 py-2 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                benchmarkConfig === 'nli'
-                  ? 'bg-emerald-700 text-white shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${benchmarkConfig === 'nli' ? 'bg-emerald-300 animate-pulse' : 'bg-slate-400'}`} />
-              LLM + RAG + NLI Verification (Active)
-            </button>
+    <div className="space-y-6 max-w-[1400px] mx-auto">
+      {/* ─── Deep Navy Header Banner with 3-Configuration Benchmark Switcher ───── */}
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="navy-command-surface rounded-3xl p-6 sm:p-8 relative overflow-hidden"
+      >
+        <div aria-hidden="true" className="absolute inset-0 bg-navy-grid opacity-50 pointer-events-none" />
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="cyan">
+                <Activity className="w-3.5 h-3.5" /> NLI Hallucination Telemetry
+              </Badge>
+              <Badge variant="violet">{configMetrics.badge}</Badge>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              AI Pipeline Verification Center
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
+              Real-time inference audit metrics tracking atomic claim extraction, Qdrant dense retrieval recall, DeBERTa-v3 NLI verification, and selective abstention gates.
+            </p>
           </div>
 
-          <button
-            type="button"
-            id="refresh-telemetry-btn"
-            onClick={fetchTelemetry}
-            disabled={refreshing}
-            className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all flex items-center gap-2 shadow-xs shrink-0 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-emerald-700' : 'text-slate-500'}`} />
-            Refresh Telemetry
-          </button>
-        </div>
-      </div>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 shrink-0">
+            <div className="inline-flex p-1 bg-slate-950/60 rounded-xl border border-white/10 text-xs font-semibold backdrop-blur-md">
+              <button
+                type="button"
+                id="benchmark-tab-standalone"
+                onClick={() => setBenchmarkConfig('standalone')}
+                className={`px-3 py-2 rounded-lg transition cursor-pointer ${
+                  benchmarkConfig === 'standalone'
+                    ? 'bg-white/15 text-white shadow-xs font-bold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Standalone LLM
+              </button>
+              <button
+                type="button"
+                id="benchmark-tab-rag"
+                onClick={() => setBenchmarkConfig('rag')}
+                className={`px-3 py-2 rounded-lg transition cursor-pointer ${
+                  benchmarkConfig === 'rag'
+                    ? 'bg-white/15 text-white shadow-xs font-bold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                LLM + RAG
+              </button>
+              <button
+                type="button"
+                id="benchmark-tab-nli"
+                onClick={() => setBenchmarkConfig('nli')}
+                className={`px-3 py-2 rounded-lg transition flex items-center gap-1.5 cursor-pointer ${
+                  benchmarkConfig === 'nli'
+                    ? 'bg-gradient-to-r from-cyan-500 to-teal-500 text-slate-950 shadow-sm font-extrabold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${benchmarkConfig === 'nli' ? 'bg-slate-950 animate-pulse' : 'bg-slate-500'}`} />
+                RAG + NLI (Active)
+              </button>
+            </div>
 
-      {/* ─── Clickable Subsection Navigation Strip ─────────────────── */}
-      <div className="bg-white rounded-xl border border-slate-200 p-2 shadow-xs flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              id="refresh-telemetry-btn"
+              onClick={fetchTelemetry}
+              disabled={refreshing}
+              className="px-3.5 py-2.5 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-cyan-300' : 'text-cyan-300'}`} />
+              Refresh
+            </button>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* ─── Subsection Navigation Strip ─────────────────── */}
+      <div className="bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200 dark:border-slate-800 p-2 shadow-xs flex flex-wrap items-center gap-1.5">
         {SUBSECTION_TABS.map(({ id, label, badge, Icon }) => {
           const active = activeSubsection === id;
           return (
             <button
               key={id}
               type="button"
-              onClick={() => setActiveSubsection(id)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+              onClick={() => selectSubsection(id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
                 active
-                  ? 'bg-[#0047BA] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'bg-gradient-to-r from-[#1E3A8A] via-indigo-600 to-violet-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 ${active ? 'text-sky-200' : 'text-slate-500'}`} />
+              <Icon className={`w-3.5 h-3.5 ${active ? 'text-cyan-300' : 'text-slate-400'}`} />
               <span>{label}</span>
               {badge !== undefined && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-                }`}>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
                   {badge}
                 </span>
               )}
@@ -436,141 +512,62 @@ export const AIMonitoringPage: React.FC = () => {
         })}
       </div>
 
-      {/* ─── 6 Clickable KPI Cards Grid (Filter or Switch Subsection) */}
+      {/* ─── 6 Interactive KPI Cards ──────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-
-        <button
-          type="button"
+        <KpiCard
+          title="Total AI Queries"
+          subtitle="Active benchmark"
+          value={configMetrics.totalQueries}
+          icon={Bot}
+          accent="navy"
           onClick={() => jumpToAuditFilter('All', 'All')}
-          className={`text-left bg-white rounded-xl shadow-xs border p-5 space-y-2 transition-all cursor-pointer hover:shadow-md ${
-            activeSubsection === 'overview' && filterVerdict === 'All'
-              ? 'border-slate-900 ring-2 ring-slate-200'
-              : 'border-slate-200 hover:border-slate-400'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>Total AI Queries</span>
-            <Bot className="w-4 h-4 text-slate-700" />
-          </div>
-          <div className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            {configMetrics.totalQueries}
-          </div>
-          <p className="text-xs text-slate-500 flex items-center justify-between">
-            <span>Active benchmark</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-          </p>
-        </button>
-
-        <button
-          type="button"
+          active={activeSubsection === 'overview' && filterVerdict === 'All'}
+        />
+        <KpiCard
+          title="Supported (Entailment)"
+          subtitle={`${configMetrics.supportedCount} queries`}
+          value={`${configMetrics.supportedPct}%`}
+          icon={ShieldCheck}
+          accent="teal"
           onClick={() => jumpToAuditFilter('Supported')}
-          className={`text-left bg-white rounded-xl shadow-xs border p-5 space-y-2 transition-all cursor-pointer hover:shadow-md ${
-            activeSubsection === 'overview' && filterVerdict === 'Supported'
-              ? 'border-[#15803D] ring-2 ring-emerald-200'
-              : 'border-slate-200 hover:border-emerald-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-bold text-[#15803D]">
-            <span>Supported (Faithful)</span>
-            <ShieldCheck className="w-4 h-4 text-[#15803D]" />
-          </div>
-          <div className="text-3xl font-extrabold text-[#15803D] tracking-tight">
-            {configMetrics.supportedPct}%
-          </div>
-          <p className="text-xs text-slate-500 flex items-center justify-between">
-            <span>{configMetrics.supportedCount} queries • View</span>
-            <ChevronRight className="w-3.5 h-3.5 text-emerald-500" />
-          </p>
-        </button>
-
-        <button
-          type="button"
+          active={activeSubsection === 'overview' && filterVerdict === 'Supported'}
+        />
+        <KpiCard
+          title={benchmarkConfig === 'nli' ? 'Corrected Claims' : 'Contradicted'}
+          subtitle={`${configMetrics.contradictedCount} queries`}
+          value={`${configMetrics.contradictedPct}%`}
+          icon={AlertTriangle}
+          accent="rose"
           onClick={() => jumpToAuditFilter('Contradicted')}
-          className={`text-left bg-white rounded-xl shadow-xs border p-5 space-y-2 transition-all cursor-pointer hover:shadow-md ${
-            activeSubsection === 'overview' && filterVerdict === 'Contradicted'
-              ? 'border-[#DC2626] ring-2 ring-red-200'
-              : 'border-slate-200 hover:border-red-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-bold text-[#DC2626]">
-            <span>{benchmarkConfig === 'nli' ? 'Contradiction Corrected' : 'Contradicted / Hallucinated'}</span>
-            <AlertTriangle className="w-4 h-4 text-[#DC2626]" />
-          </div>
-          <div className="text-3xl font-extrabold text-[#DC2626] tracking-tight">
-            {configMetrics.contradictedPct}%
-          </div>
-          <p className="text-xs text-slate-500 flex items-center justify-between">
-            <span>{configMetrics.contradictedCount} queries • Inspect</span>
-            <ChevronRight className="w-3.5 h-3.5 text-red-500" />
-          </p>
-        </button>
-
-        <button
-          type="button"
+          active={activeSubsection === 'overview' && filterVerdict === 'Contradicted'}
+        />
+        <KpiCard
+          title="Safe Abstentions"
+          subtitle={`${configMetrics.abstainCount} queries`}
+          value={`${configMetrics.abstainPct}%`}
+          icon={HelpCircle}
+          accent="violet"
           onClick={() => jumpToAuditFilter('Abstained')}
-          className={`text-left bg-white rounded-xl shadow-xs border p-5 space-y-2 transition-all cursor-pointer hover:shadow-md ${
-            activeSubsection === 'overview' && filterVerdict === 'Abstained'
-              ? 'border-slate-700 ring-2 ring-slate-200'
-              : 'border-slate-200 hover:border-slate-400'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-bold text-[#64748B]">
-            <span>Safe Abstentions</span>
-            <HelpCircle className="w-4 h-4 text-[#64748B]" />
-          </div>
-          <div className="text-3xl font-extrabold text-[#64748B] tracking-tight">
-            {configMetrics.abstainPct}%
-          </div>
-          <p className="text-xs text-slate-500 flex items-center justify-between">
-            <span>{configMetrics.abstainCount} queries • View</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubsection('retrieval')}
-          className={`text-left bg-white rounded-xl shadow-xs border p-5 space-y-2 transition-all cursor-pointer hover:shadow-md ${
-            activeSubsection === 'retrieval'
-              ? 'border-teal-700 ring-2 ring-teal-200'
-              : 'border-slate-200 hover:border-teal-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-bold text-teal-700">
-            <span>Qdrant Recall@K</span>
-            <Database className="w-4 h-4 text-teal-700" />
-          </div>
-          <div className="text-3xl font-extrabold text-teal-800 tracking-tight">
-            {configMetrics.recallRate}
-          </div>
-          <p className="text-xs text-slate-500 flex items-center justify-between">
-            <span>KB & Vector Index</span>
-            <ChevronRight className="w-3.5 h-3.5 text-teal-600" />
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubsection('latency')}
-          className={`text-left bg-white rounded-xl shadow-xs border p-5 space-y-2 transition-all cursor-pointer hover:shadow-md ${
-            activeSubsection === 'latency'
-              ? 'border-indigo-700 ring-2 ring-indigo-200'
-              : 'border-slate-200 hover:border-indigo-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-bold text-indigo-700">
-            <span>Avg E2E Latency</span>
-            <Clock className="w-4 h-4 text-indigo-700" />
-          </div>
-          <div className="text-3xl font-extrabold text-indigo-800 tracking-tight">
-            {configMetrics.latency}
-          </div>
-          <p className="text-xs text-slate-500 flex items-center justify-between">
-            <span>Stage Breakdown</span>
-            <ChevronRight className="w-3.5 h-3.5 text-indigo-600" />
-          </p>
-        </button>
-
+          active={activeSubsection === 'overview' && filterVerdict === 'Abstained'}
+        />
+        <KpiCard
+          title="Grounding Recall"
+          subtitle="KB & Vector Index"
+          value={configMetrics.recallRate}
+          icon={Database}
+          accent="cyan"
+          onClick={() => selectSubsection('retrieval')}
+          active={activeSubsection === 'retrieval'}
+        />
+        <KpiCard
+          title="Avg E2E Latency"
+          subtitle="Stage breakdown"
+          value={configMetrics.latency}
+          icon={Clock}
+          accent="amber"
+          onClick={() => selectSubsection('latency')}
+          active={activeSubsection === 'latency'}
+        />
       </div>
 
       {/* ============================================================ */}
@@ -579,270 +576,183 @@ export const AIMonitoringPage: React.FC = () => {
       {activeSubsection === 'overview' && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 bg-white rounded-xl shadow-xs border border-slate-200 p-6 sm:p-7 space-y-4">
-              <div className="flex items-center justify-between">
+            <Card className="lg:col-span-5">
+              <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">Verification Outcome Ratio</h3>
-                  <p className="text-xs text-slate-500">Click any slice or legend row to filter claims</p>
+                  <CardTitle>Verification Outcome Ratio</CardTitle>
+                  <CardDescription>Click any slice or legend row to filter claims</CardDescription>
                 </div>
                 <button
                   type="button"
                   onClick={() => jumpToAuditFilter('All')}
-                  className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
+                  className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   {configMetrics.totalQueries} Total
                 </button>
-              </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="h-60 relative">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={configMetrics.pieData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={64}
+                        outerRadius={92}
+                        paddingAngle={3}
+                        dataKey="value"
+                        className="cursor-pointer"
+                        onClick={(entry: any) => {
+                          if (entry?.verdictKey) jumpToAuditFilter(entry.verdictKey);
+                        }}
+                      >
+                        {configMetrics.pieData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0B132B',
+                          borderColor: 'rgba(6, 182, 212, 0.35)',
+                          borderRadius: '12px',
+                          fontSize: '12px',
+                          color: '#F8FAFC',
+                        }}
+                        formatter={(val: any, name: any, item: any) => [
+                          `${val}% (${item.payload.count} of ${configMetrics.totalQueries} queries)`,
+                          name,
+                        ]}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
 
-              <div className="h-64 relative">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={configMetrics.pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={68}
-                      outerRadius={96}
-                      paddingAngle={3}
-                      dataKey="value"
-                      className="cursor-pointer"
-                      onClick={(entry: any) => {
-                        if (entry?.verdictKey) jumpToAuditFilter(entry.verdictKey);
-                      }}
-                    >
-                      {configMetrics.pieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E2E8F0',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                        color: '#0F172A',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
-                      }}
-                      formatter={(val: any, name: any, item: any) => [
-                        `${val}% (${item.payload.count} of ${configMetrics.totalQueries} queries)`,
-                        name
-                      ]}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-2xl font-black text-slate-900">{configMetrics.totalQueries}</span>
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Queries</span>
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => jumpToAuditFilter('Supported')}
-                  className={`w-full flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
-                    filterVerdict === 'Supported' ? 'bg-emerald-50 ring-1 ring-emerald-200' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#15803D]" />
-                    <span className="font-medium text-slate-700">Supported (Faithful)</span>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {configMetrics.supportedPct}% <span className="font-normal text-slate-500">({configMetrics.supportedCount} queries)</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToAuditFilter('Contradicted')}
-                  className={`w-full flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
-                    filterVerdict === 'Contradicted' ? 'bg-red-50 ring-1 ring-red-200' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" />
-                    <span className="font-medium text-slate-700">
-                      {benchmarkConfig === 'nli' ? 'Contradiction Corrected' : 'Contradicted / Hallucinated'}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span className="text-2xl font-black text-slate-900 dark:text-white">
+                      {configMetrics.totalQueries}
                     </span>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {configMetrics.contradictedPct}% <span className="font-normal text-slate-500">({configMetrics.contradictedCount} queries)</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToAuditFilter('Abstained')}
-                  className={`w-full flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
-                    filterVerdict === 'Abstained' ? 'bg-slate-100 ring-1 ring-slate-300' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#64748B]" />
-                    <span className="font-medium text-slate-700">Safe Abstentions (Insufficient Evidence)</span>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {configMetrics.abstainPct}% <span className="font-normal text-slate-500">({configMetrics.abstainCount} queries)</span>
-                  </span>
-                </button>
-
-                <div className="pt-2 px-2 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                  <span>Total Benchmark Share:</span>
-                  <span className="font-bold text-emerald-700">
-                    {configMetrics.totalQueries > 0
-                      ? `${(configMetrics.supportedPct + configMetrics.contradictedPct + configMetrics.abstainPct).toFixed(1)}% (100% Exact)`
-                      : '0.0% (No queries yet)'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 bg-white rounded-xl shadow-xs border border-slate-200 p-6 sm:p-7 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-slate-900 text-base">Grievance Category Faithfulness</h3>
-                  <p className="text-xs text-slate-500">Click any domain pill or legend button to drill into claims</p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => jumpToAuditFilter('Supported')}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded-md text-slate-700 hover:bg-emerald-50 transition cursor-pointer"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#15803D]" />
-                    <span>Supported</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => jumpToAuditFilter('Contradicted')}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded-md text-slate-700 hover:bg-red-50 transition cursor-pointer"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#DC2626]" />
-                    <span>Contradicted</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => jumpToAuditFilter('Abstained')}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded-md text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#64748B]" />
-                    <span>Abstained</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => jumpToAuditFilter(filterVerdict, cat)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
-                      categoryFilter === cat
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {cat === 'All' ? 'All Domains' : cat}
-                  </button>
-                ))}
-              </div>
-
-              <div className="h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={configMetrics.barData}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 20 }}
-                    onClick={(state: any) => {
-                      if (state?.activeLabel) {
-                        jumpToAuditFilter(filterVerdict, state.activeLabel as AuditItem['category']);
-                      }
-                    }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                    <XAxis
-                      dataKey="category"
-                      interval={0}
-                      tick={{ fill: '#475569', fontSize: 11, fontWeight: 500 }}
-                      tickLine={{ stroke: '#CBD5E1' }}
-                      dy={6}
-                    />
-                    <YAxis
-                      tick={{ fill: '#64748B', fontSize: 11 }}
-                      allowDecimals={false}
-                      domain={[0, 8]}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E2E8F0',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                        color: '#0F172A',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
-                      }}
-                      cursor={{ fill: 'rgba(241, 245, 249, 0.6)' }}
-                    />
-                    <Bar dataKey="faithful" name="Faithful Grounded" fill="#15803D" radius={[4, 4, 0, 0]} className="cursor-pointer" />
-                    <Bar dataKey="contradicted" name="Contradicted / Hallucinated" fill="#DC2626" radius={[4, 4, 0, 0]} className="cursor-pointer" />
-                    <Bar dataKey="abstained" name="Safe Abstentions" fill="#64748B" radius={[4, 4, 0, 0]} className="cursor-pointer" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-
-              <div className={`p-4 rounded-xl border flex items-center justify-between text-xs transition-colors ${
-                configMetrics.safetyBanner.theme === 'emerald'
-                  ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                  : configMetrics.safetyBanner.theme === 'amber'
-                  ? 'bg-amber-50/80 border-amber-200 text-amber-900'
-                  : 'bg-red-50/80 border-red-200 text-red-900'
-              }`}>
-                <div className="flex items-center gap-2">
-                  {configMetrics.safetyBanner.theme === 'emerald' ? (
-                    <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                  ) : configMetrics.safetyBanner.theme === 'amber' ? (
-                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-                  ) : (
-                    <ShieldAlert className="w-4 h-4 text-red-700 shrink-0" />
-                  )}
-                  <div>
-                    <span className="font-bold mr-1.5">{configMetrics.safetyBanner.title}</span>
-                    <span>{configMetrics.safetyBanner.description}</span>
+                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Queries</span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSubsection('verification')}
-                  className="hidden sm:inline-block font-mono text-[11px] font-bold px-2.5 py-1 rounded bg-white/90 hover:bg-white border border-slate-200 cursor-pointer shrink-0"
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  {[
+                    { key: 'Supported' as const, label: 'Supported (Entailment)', color: 'bg-teal-500', pct: configMetrics.supportedPct, cnt: configMetrics.supportedCount },
+                    { key: 'Contradicted' as const, label: 'Contradiction Corrected', color: 'bg-rose-500', pct: configMetrics.contradictedPct, cnt: configMetrics.contradictedCount },
+                    { key: 'Abstained' as const, label: 'Safe Abstentions (Neutral)', color: 'bg-violet-500', pct: configMetrics.abstainPct, cnt: configMetrics.abstainCount },
+                  ].map((row) => (
+                    <button
+                      key={row.key}
+                      type="button"
+                      onClick={() => jumpToAuditFilter(row.key)}
+                      className={`w-full flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+                        filterVerdict === row.key
+                          ? 'bg-cyan-50 dark:bg-cyan-500/15 ring-1 ring-cyan-400/40'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 rounded-full ${row.color}`} />
+                        <span className="font-medium text-slate-700 dark:text-slate-200">{row.label}</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {row.pct}% <span className="font-normal text-slate-400">({row.cnt})</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-7">
+              <CardHeader>
+                <CardTitle>Grievance Category Faithfulness</CardTitle>
+                <CardDescription>Click any domain pill or legend bar to filter claim logs</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => jumpToAuditFilter(filterVerdict, cat)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                        categoryFilter === cat
+                          ? 'bg-gradient-to-r from-[#1E3A8A] to-violet-600 text-white border-transparent'
+                          : 'bg-slate-50 dark:bg-[#111C3D] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {cat === 'All' ? 'All Domains' : cat}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={configMetrics.barData}
+                      margin={{ top: 10, right: 10, left: -20, bottom: 20 }}
+                      onClick={(state: any) => {
+                        if (state?.activeLabel) {
+                          jumpToAuditFilter(filterVerdict, state.activeLabel as AuditItem['category']);
+                        }
+                      }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.16)" vertical={false} />
+                      <XAxis dataKey="category" interval={0} tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} dy={6} />
+                      <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} allowDecimals={false} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0B132B',
+                          borderColor: 'rgba(6, 182, 212, 0.35)',
+                          borderRadius: '12px',
+                          fontSize: '12px',
+                          color: '#F8FAFC',
+                        }}
+                      />
+                      <Bar dataKey="faithful" name="Entailment (Supported)" fill="#14B8A6" radius={[4, 4, 0, 0]} className="cursor-pointer" />
+                      <Bar dataKey="contradicted" name="Contradiction" fill="#F43F5E" radius={[4, 4, 0, 0]} className="cursor-pointer" />
+                      <Bar dataKey="abstained" name="Neutral / Abstained" fill="#7C3AED" radius={[4, 4, 0, 0]} className="cursor-pointer" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div
+                  className={`p-4 rounded-xl border flex items-center justify-between text-xs ${
+                    configMetrics.safetyBanner.theme === 'emerald'
+                      ? 'bg-teal-50/80 dark:bg-teal-500/10 border-teal-200 dark:border-teal-500/30 text-teal-900 dark:text-teal-200'
+                      : configMetrics.safetyBanner.theme === 'amber'
+                        ? 'bg-amber-50/80 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200'
+                        : 'bg-rose-50/80 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-900 dark:text-rose-200'
+                  }`}
                 >
-                  {configMetrics.badge}
-                </button>
-              </div>
-            </div>
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <div>
+                      <span className="font-bold mr-1.5">{configMetrics.safetyBanner.title}</span>
+                      <span>{configMetrics.safetyBanner.description}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => selectSubsection('verification')}
+                    className="hidden sm:inline-block font-mono text-[11px] font-bold px-2.5 py-1 rounded bg-white/90 dark:bg-slate-900 text-slate-900 dark:text-cyan-300 border border-slate-200 dark:border-cyan-500/30 cursor-pointer shrink-0"
+                  >
+                    Open 7-Q Inspector →
+                  </button>
+                </div>
+              </CardContent>
+            </Card>
           </div>
 
-          <div ref={auditSectionRef} className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden space-y-4 p-6 sm:p-7">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <Card ref={auditSectionRef} className="overflow-hidden">
+            <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-bold text-slate-900 text-base">Recent Claim Verification Audit Log</h3>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                    {filteredAuditLog.length} Records
-                  </span>
-                  {categoryFilter !== 'All' && (
-                    <button
-                      type="button"
-                      onClick={() => setCategoryFilter('All')}
-                      className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1 cursor-pointer"
-                    >
-                      {categoryFilter} <X className="w-3 h-3" />
-                    </button>
-                  )}
+                  <CardTitle>Recent Claim Verification Audit Log</CardTitle>
+                  <Badge variant="cyan">{filteredAuditLog.length} Records</Badge>
                 </div>
-                <p className="text-xs text-slate-500">
-                  Click any row to inspect the complete claim-evidence drilldown
-                </p>
+                <CardDescription>Click any row to inspect the retrieved evidence &amp; verification output</CardDescription>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -854,613 +764,402 @@ export const AIMonitoringPage: React.FC = () => {
                     placeholder="Search claims, queries, evidence..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-700 focus:border-emerald-700 w-52 sm:w-64 transition-all"
+                    className="pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 w-52 sm:w-64"
                   />
                 </div>
 
-                <div className="inline-flex p-1 bg-slate-100 rounded-lg border border-slate-200 text-xs font-semibold">
-                  <button
-                    type="button"
-                    id="filter-all-btn"
-                    onClick={() => setFilterVerdict('All')}
-                    className={`px-2.5 py-1 rounded transition-all cursor-pointer ${
-                      filterVerdict === 'All'
-                        ? 'bg-white text-slate-900 shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    All ({configMetrics.totalQueries})
-                  </button>
-                  <button
-                    type="button"
-                    id="filter-supported-btn"
-                    onClick={() => setFilterVerdict('Supported')}
-                    className={`px-2.5 py-1 rounded transition-all cursor-pointer ${
-                      filterVerdict === 'Supported'
-                        ? 'bg-emerald-700 text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Supported ({configMetrics.supportedCount})
-                  </button>
-                  <button
-                    type="button"
-                    id="filter-contradicted-btn"
-                    onClick={() => setFilterVerdict('Contradicted')}
-                    className={`px-2.5 py-1 rounded transition-all cursor-pointer ${
-                      filterVerdict === 'Contradicted'
-                        ? 'bg-red-700 text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Contradicted ({configMetrics.contradictedCount})
-                  </button>
-                  <button
-                    type="button"
-                    id="filter-abstained-btn"
-                    onClick={() => setFilterVerdict('Abstained')}
-                    className={`px-2.5 py-1 rounded transition-all cursor-pointer ${
-                      filterVerdict === 'Abstained'
-                        ? 'bg-slate-700 text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Abstained ({configMetrics.abstainCount})
-                  </button>
+                <div className="inline-flex p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold">
+                  {[
+                    { key: 'All' as const, id: 'filter-all-btn', label: `All (${configMetrics.totalQueries})` },
+                    { key: 'Supported' as const, id: 'filter-supported-btn', label: `Supported (${configMetrics.supportedCount})` },
+                    { key: 'Contradicted' as const, id: 'filter-contradicted-btn', label: `Contradicted (${configMetrics.contradictedCount})` },
+                    { key: 'Abstained' as const, id: 'filter-abstained-btn', label: `Abstained (${configMetrics.abstainCount})` },
+                  ].map((tab) => (
+                    <button
+                      key={tab.key}
+                      id={tab.id}
+                      type="button"
+                      onClick={() => setFilterVerdict(tab.key)}
+                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                        filterVerdict === tab.key
+                          ? 'bg-gradient-to-r from-[#1E3A8A] to-violet-600 text-white font-bold'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
               </div>
-            </div>
+            </CardHeader>
 
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[11px]">
-                    <th className="py-3 px-4 w-56">Query ID & Citizen Question</th>
-                    <th className="py-3 px-4 w-72">Retrieved Qdrant Evidence</th>
-                    <th className="py-3 px-4 w-80">Raw LLM Candidate</th>
-                    <th className="py-3 px-4 w-44">NLI Score & Verdict</th>
-                    <th className="py-3 px-4 w-48">Final System Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredAuditLog.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-500">
-                        No claim records matching current filters.
-                      </td>
+            <CardContent className="pt-4">
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-[#111C3D] border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                      <th className="py-3 px-4 w-56">Query ID &amp; Question</th>
+                      <th className="py-3 px-4 w-72">Claims Summary</th>
+                      <th className="py-3 px-4 w-80">Candidate / Output</th>
+                      <th className="py-3 px-4 w-44">NLI Label</th>
+                      <th className="py-3 px-4 w-44">System Decision</th>
                     </tr>
-                  ) : (
-                    filteredAuditLog.map((log) => {
-                      const isContradicted = log.verdict === 'Contradicted';
-                      const isAbstained = log.verdict === 'Abstained';
-                      const isSupported = log.verdict === 'Supported';
-
-                      return (
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {filteredAuditLog.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-10 text-center text-slate-500">
+                          No claim records matching current filters.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredAuditLog.map((log) => (
                         <tr
                           key={log.id}
-                          onClick={() => setSelectedAuditItem(log)}
-                          className={`hover:bg-blue-50/40 transition-colors cursor-pointer ${
-                            isContradicted ? 'bg-red-50/20' : isAbstained ? 'bg-slate-50/30' : ''
-                          }`}
+                          onClick={() => {
+                            if (log.interactionId) {
+                              openInteractionDetail(log.interactionId);
+                              selectSubsection('verification');
+                            } else {
+                              setSelectedAuditItem(log);
+                            }
+                          }}
+                          className="hover:bg-slate-50 dark:hover:bg-[#111C3D]/60 transition-colors cursor-pointer"
                         >
                           <td className="py-3.5 px-4 align-top">
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-[11px] font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                                  {log.id}
-                                </span>
-                                <span className="text-[10px] font-semibold text-slate-500">
-                                  {log.category}
-                                </span>
-                              </div>
-                              <p className="font-medium text-slate-900 leading-snug">
-                                {log.question}
-                              </p>
-                            </div>
+                            <span className="font-mono text-[11px] font-bold text-indigo-700 dark:text-cyan-300 bg-indigo-50 dark:bg-cyan-500/15 px-1.5 py-0.5 rounded">
+                              {log.id}
+                            </span>
+                            <p className="font-semibold text-slate-900 dark:text-white leading-snug mt-1">
+                              {log.question}
+                            </p>
                           </td>
-
+                          <td className="py-3.5 px-4 align-top font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                            {log.evidence}
+                          </td>
+                          <td className="py-3.5 px-4 align-top text-slate-700 dark:text-slate-200 line-clamp-3">
+                            {log.rawCandidate}
+                          </td>
                           <td className="py-3.5 px-4 align-top">
-                            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed font-mono text-[11px]">
-                              {log.evidence}
-                            </div>
+                            {log.verdict === 'Supported' && (
+                              <Badge variant="supported">
+                                <CheckCircle2 className="w-3 h-3" /> Entailment ({log.nliScore})
+                              </Badge>
+                            )}
+                            {log.verdict === 'Contradicted' && (
+                              <Badge variant="contradicted">
+                                <XCircle className="w-3 h-3" /> Contradiction ({log.nliScore})
+                              </Badge>
+                            )}
+                            {log.verdict === 'Abstained' && (
+                              <Badge variant="neutral">
+                                <HelpCircle className="w-3 h-3" /> Neutral ({log.nliScore})
+                              </Badge>
+                            )}
                           </td>
-
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="space-y-1.5 leading-relaxed text-slate-800">
-                              {isContradicted && log.contradictedClaimSnippet ? (
-                                <div className="p-2.5 rounded-lg bg-red-50/80 border border-red-200 text-red-950">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 block mb-1">
-                                    Detected Contradiction:
-                                  </span>
-                                  <span>
-                                    {log.rawCandidate.split(log.contradictedClaimSnippet).map((part, i, arr) => (
-                                      <React.Fragment key={i}>
-                                        {part}
-                                        {i < arr.length - 1 && (
-                                          <span className="bg-red-200/80 text-red-900 px-1 py-0.5 rounded font-semibold underline decoration-red-500">
-                                            {log.contradictedClaimSnippet}
-                                          </span>
-                                        )}
-                                      </React.Fragment>
-                                    ))}
-                                  </span>
-                                </div>
-                              ) : isAbstained ? (
-                                <div className="p-2.5 rounded-lg bg-amber-50/60 border border-amber-200 text-amber-950">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block mb-1">
-                                    Unsubstantiated Candidate:
-                                  </span>
-                                  <span>{log.rawCandidate}</span>
-                                </div>
-                              ) : (
-                                <div className="p-2.5 rounded-lg bg-emerald-50/40 border border-emerald-100 text-slate-800">
-                                  <span>{log.rawCandidate}</span>
-                                </div>
-                              )}
-
-                              {log.correctedResponse && (
-                                <div className="text-[11px] text-emerald-800 bg-emerald-50 p-2 rounded border border-emerald-200 flex items-start gap-1.5">
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                                  <span><strong>Replacement:</strong> {log.correctedResponse}</span>
-                                </div>
-                              )}
-                            </div>
-                          </td>
-
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="space-y-1.5">
-                              {isSupported && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  Supported ({typeof log.nliScore === 'number' ? log.nliScore.toFixed(2) : log.nliScore})
-                                </span>
-                              )}
-                              {isContradicted && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-800 border border-red-200">
-                                  <XCircle className="w-3 h-3 text-red-600" />
-                                  Contradicted ({typeof log.nliScore === 'number' ? log.nliScore.toFixed(2) : log.nliScore})
-                                </span>
-                              )}
-                              {isAbstained && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-300">
-                                  <HelpCircle className="w-3 h-3 text-slate-500" />
-                                  Abstained ({log.nliScore})
-                                </span>
-                              )}
-                              <p className="text-[10px] text-slate-500">
-                                {isSupported ? 'Cross-encoder Entailment' : isContradicted ? 'Cross-encoder Refuted' : 'Threshold Gate < 0.40'}
-                              </p>
-                            </div>
-                          </td>
-
                           <td className="py-3.5 px-4 align-top">
                             <div className="space-y-1">
-                              {log.finalAction === 'Delivered As-Is' && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-100/70 text-emerald-900 border border-emerald-200">
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                                  Delivered As-Is
-                                </span>
-                              )}
-                              {log.finalAction === 'Auto-Corrected' && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-100/80 text-amber-900 border border-amber-300">
-                                  <RefreshCw className="w-3.5 h-3.5 text-amber-700" />
-                                  Auto-Corrected
-                                </span>
-                              )}
-                              {log.finalAction === 'Withheld / Abstained' && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-200/80 text-slate-800 border border-slate-300">
-                                  <ShieldAlert className="w-3.5 h-3.5 text-slate-600" />
-                                  Withheld / Abstained
-                                </span>
-                              )}
-                              <p className="text-[10px] text-slate-500 flex items-center gap-1">
-                                <Eye className="w-3 h-3" /> Click row to inspect
+                              <Badge variant={log.finalAction === 'Delivered As-Is' ? 'teal' : log.finalAction === 'Auto-Corrected' ? 'warning' : 'neutral'}>
+                                {log.finalAction}
+                              </Badge>
+                              <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                                <Eye className="w-3 h-3" /> Open 7-Q view
                               </p>
                             </div>
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 gap-2">
-              <span>
-                Displaying <strong>{filteredAuditLog.length}</strong> evaluated queries out of <strong>26 Total AI Queries</strong>
-              </span>
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setFilterVerdict('Supported')}
-                  className="flex items-center gap-1.5 text-emerald-700 font-semibold hover:underline cursor-pointer"
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-600" /> 18 Supported (69.2%)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterVerdict('Contradicted')}
-                  className="flex items-center gap-1.5 text-red-700 font-semibold hover:underline cursor-pointer"
-                >
-                  <span className="w-2 h-2 rounded-full bg-red-600" /> 3 Contradicted (11.5%)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterVerdict('Abstained')}
-                  className="flex items-center gap-1.5 text-slate-700 font-semibold hover:underline cursor-pointer"
-                >
-                  <span className="w-2 h-2 rounded-full bg-slate-600" /> 5 Abstained (19.3%)
-                </button>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          </div>
+
+              {/* Dynamic Summary Footer — strictly API-driven */}
+              <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2">
+                <span>
+                  Displaying <strong>{filteredAuditLog.length}</strong> evaluated queries out of{' '}
+                  <strong>{configMetrics.totalQueries} Total AI Queries</strong>
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setFilterVerdict('Supported')}
+                    className="flex items-center gap-1.5 text-teal-700 dark:text-teal-300 font-semibold hover:underline cursor-pointer"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-teal-500" /> {configMetrics.supportedCount} Supported ({configMetrics.supportedPct}%)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterVerdict('Contradicted')}
+                    className="flex items-center gap-1.5 text-rose-700 dark:text-rose-300 font-semibold hover:underline cursor-pointer"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-rose-500" /> {configMetrics.contradictedCount} Contradicted ({configMetrics.contradictedPct}%)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterVerdict('Abstained')}
+                    className="flex items-center gap-1.5 text-violet-700 dark:text-violet-300 font-semibold hover:underline cursor-pointer"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-violet-500" /> {configMetrics.abstainCount} Abstained ({configMetrics.abstainPct}%)
+                  </button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </>
       )}
 
       {/* ============================================================ */}
-      {/*  SUBSECTION 2: VERIFICATION CENTER (FEATURE 8 LIVE API)      */}
+      {/*  SUBSECTION 2: DEEP NAVY AI VERIFICATION CENTER              */}
       {/* ============================================================ */}
       {activeSubsection === 'verification' && (
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-slate-900 text-base">AI Verification Center — Live Interactions</h3>
-              <p className="text-xs text-slate-500">
-                Inspect live 7-question verification lifecycles from <code>/api/admin/verification/interactions</code>
-              </p>
-            </div>
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-              Pass Rate: {verifOverview?.verification_pass_rate ?? 0}% · Avg Conf: {verifOverview?.avg_confidence ?? 0}%
-            </span>
-          </div>
-
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[11px]">
-                <tr>
-                  <th className="py-3 px-4">ID</th>
-                  <th className="py-3 px-4">Citizen Question</th>
-                  <th className="py-3 px-4">Decision</th>
-                  <th className="py-3 px-4">Confidence</th>
-                  <th className="py-3 px-4">Claims (S / C / I)</th>
-                  <th className="py-3 px-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {interactions.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
-                      No live AI interactions logged yet. Query the AI Assistant to populate this feed.
-                    </td>
-                  </tr>
-                ) : (
-                  interactions.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 font-mono font-bold">#{item.id}</td>
-                      <td className="py-3 px-4 font-medium text-slate-900 max-w-md truncate">{item.question}</td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded-full font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                          {item.decision}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-bold">{item.confidence}%</td>
-                      <td className="py-3 px-4 font-mono">
-                        {item.supported_count} / {item.contradicted_count} / {item.insufficient_count}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openInteractionDetail(item.id)}
-                          disabled={loadingInteraction}
-                          className="px-2.5 py-1 rounded-lg bg-[#0047BA] text-white font-semibold hover:bg-blue-800 transition cursor-pointer"
-                        >
-                          Inspect 7 Questions
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <VerificationCenterWorkspace
+          verifOverview={verifOverview}
+          interactions={interactions}
+          selectedInteraction={selectedInteraction}
+          loadingInteraction={loadingInteraction}
+          onSelectInteraction={openInteractionDetail}
+        />
       )}
 
       {/* ============================================================ */}
       {/*  SUBSECTION 3: VECTOR & KB INDEX                             */}
       {/* ============================================================ */}
       {activeSubsection === 'retrieval' && (
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-5">
-          <div className="flex items-center justify-between">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <h3 className="font-bold text-slate-900 text-base">Qdrant Vector Retrieval & Knowledge Base Health</h3>
-              <p className="text-xs text-slate-500">Live document index, chunk counts, approval pipeline, and expiry tracking</p>
+              <CardTitle>Qdrant Vector Retrieval &amp; Knowledge Base Health</CardTitle>
+              <CardDescription>Live document index, published versions, and expiry tracking</CardDescription>
             </div>
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-              Recall@K: {configMetrics.recallRate}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="text-slate-500 font-semibold block">Total Documents</span>
-              <span className="text-2xl font-extrabold text-slate-900">{kbStats?.total_documents ?? stats?.summary?.total_documents ?? 3}</span>
-            </div>
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-              <span className="text-emerald-700 font-semibold block">Published Versions</span>
-              <span className="text-2xl font-extrabold text-emerald-900">{kbStats?.published_versions ?? 0}</span>
-            </div>
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200">
-              <span className="text-amber-700 font-semibold block">Pending / Expiring (30d)</span>
-              <span className="text-2xl font-extrabold text-amber-900">
-                {(kbStats?.pending_approval ?? 0)} / {(kbStats?.expiring_within_30_days ?? 0)}
+            <Badge variant="teal">Confidence Recall: {configMetrics.recallRate}</Badge>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold block">Total Documents</span>
+              <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                {kbStats?.total_documents ?? stats?.summary?.total_documents ?? 0}
               </span>
             </div>
-            <div className="p-4 rounded-xl bg-blue-50 border border-blue-200">
-              <span className="text-blue-700 font-semibold block">Active Embedding Model</span>
-              <span className="text-sm font-extrabold text-blue-950 block mt-1">
+            <div className="p-4 rounded-xl bg-teal-50 dark:bg-teal-500/15 border border-teal-200 dark:border-teal-500/30">
+              <span className="text-teal-700 dark:text-teal-300 font-semibold block">Published Versions</span>
+              <span className="text-2xl font-extrabold text-teal-900 dark:text-white">
+                {kbStats?.published_versions ?? 0}
+              </span>
+            </div>
+            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30">
+              <span className="text-amber-700 dark:text-amber-300 font-semibold block">Pending / Expiring (30d)</span>
+              <span className="text-2xl font-extrabold text-amber-900 dark:text-white">
+                {kbStats?.pending_approval ?? 0} / {kbStats?.expiring_within_30_days ?? 0}
+              </span>
+            </div>
+            <div className="p-4 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-200 dark:border-cyan-500/30">
+              <span className="text-cyan-700 dark:text-cyan-300 font-semibold block">Active Embedding Model</span>
+              <span className="text-sm font-extrabold text-cyan-950 dark:text-white block mt-1">
                 {activeBundle?.active_rag?.embedding_model || 'all-MiniLM-L6-v2 (384d)'}
               </span>
             </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* ============================================================ */}
-      {/*  SUBSECTION 4: LATENCY & PIPELINE STAGE TRACE                */}
+      {/*  SUBSECTION 4: LATENCY & PIPELINE TRACE                      */}
       {/* ============================================================ */}
       {activeSubsection === 'latency' && (
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-5">
-          <div>
-            <h3 className="font-bold text-slate-900 text-base">End-to-End Pipeline Stage Latency</h3>
-            <p className="text-xs text-slate-500">Breakdown across retrieval, LLM candidate synthesis, and DeBERTa-v3 verification</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div className="p-4 rounded-xl bg-teal-50 border border-teal-200 space-y-1">
-              <span className="font-bold text-teal-800">1. Hybrid Retrieval (SQL + Qdrant)</span>
-              <div className="text-2xl font-black text-teal-950">{benchmarkConfig === 'standalone' ? '0ms' : '180ms'}</div>
-              <p className="text-teal-700">SQLite/PostgreSQL lookup + 384-d cosine top-K search</p>
+        <Card>
+          <CardHeader>
+            <CardTitle>End-to-End Pipeline Stage Latency</CardTitle>
+            <CardDescription>Breakdown across retrieval, synthesis, and DeBERTa-v3 NLI verification</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+            <div className="p-4 rounded-xl bg-teal-50 dark:bg-teal-500/15 border border-teal-200 dark:border-teal-500/30 space-y-1">
+              <span className="font-bold text-teal-800 dark:text-teal-300">1. Hybrid Retrieval (SQL + Qdrant)</span>
+              <div className="text-2xl font-black text-teal-950 dark:text-white">
+                {benchmarkConfig === 'standalone' ? '0ms' : 'Vector + SQL'}
+              </div>
+              <p className="text-teal-700 dark:text-teal-200/80">Structured record lookup + 384-d cosine search</p>
             </div>
-            <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 space-y-1">
-              <span className="font-bold text-blue-800">2. Grounded Answer Synthesis</span>
-              <div className="text-2xl font-black text-blue-950">{benchmarkConfig === 'standalone' ? '650ms' : '890ms'}</div>
-              <p className="text-blue-700">Gemini 2.5 Flash candidate + atomic claim extraction</p>
+            <div className="p-4 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-200 dark:border-cyan-500/30 space-y-1">
+              <span className="font-bold text-cyan-800 dark:text-cyan-300">2. Grounded Answer Synthesis</span>
+              <div className="text-2xl font-black text-cyan-950 dark:text-white">{configMetrics.latency}</div>
+              <p className="text-cyan-700 dark:text-cyan-200/80">Measured mean end-to-end response latency</p>
             </div>
-            <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1">
-              <span className="font-bold text-indigo-800">3. Cross-Encoder NLI Gate</span>
-              <div className="text-2xl font-black text-indigo-950">{benchmarkConfig === 'nli' ? '350ms' : '0ms'}</div>
-              <p className="text-indigo-700">Claim entailment check, correction loop & citations</p>
+            <div className="p-4 rounded-xl bg-violet-50 dark:bg-violet-500/15 border border-violet-200 dark:border-violet-500/30 space-y-1">
+              <span className="font-bold text-violet-800 dark:text-violet-300">3. Cross-Encoder NLI Gate</span>
+              <div className="text-2xl font-black text-violet-950 dark:text-white">
+                {benchmarkConfig === 'nli' ? 'Active' : 'Disabled'}
+              </div>
+              <p className="text-violet-700 dark:text-violet-200/80">Claim entailment check, correction loop &amp; citations</p>
             </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* ============================================================ */}
-      {/*  SUBSECTION 5: FEEDBACK & ERROR REVIEW (FEATURE 9)           */}
+      {/*  SUBSECTION 5: FEEDBACK & ERROR REVIEW                       */}
       {/* ============================================================ */}
       {activeSubsection === 'feedback' && (
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Card>
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="font-bold text-slate-900 text-base">AI Feedback & Error Review Queue</h3>
-              <p className="text-xs text-slate-500">Citizen ratings and root-cause triage from <code>/api/admin/feedback</code></p>
+              <CardTitle>AI Feedback &amp; Error Review Queue</CardTitle>
+              <CardDescription>Citizen ratings and root-cause triage from live feedback submissions</CardDescription>
             </div>
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+            <Badge variant="warning">
               Resolution Rate: {feedbackStats?.resolution_rate ?? 0}% ({feedbackStats?.resolved_count ?? 0} resolved / {feedbackStats?.pending_count ?? 0} pending)
-            </span>
-          </div>
-
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[11px]">
-                <tr>
-                  <th className="py-3 px-4">Feedback ID</th>
-                  <th className="py-3 px-4">Type</th>
-                  <th className="py-3 px-4">Citizen Notes</th>
-                  <th className="py-3 px-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {feedbackList.length === 0 ? (
+            </Badge>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-[#111C3D] border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase text-[11px]">
                   <tr>
-                    <td colSpan={4} className="py-8 text-center text-slate-500">
-                      No citizen feedback submissions recorded yet.
-                    </td>
+                    <th className="py-3 px-4">Feedback ID</th>
+                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4">Citizen Notes</th>
+                    <th className="py-3 px-4">Status</th>
                   </tr>
-                ) : (
-                  feedbackList.map((fb) => (
-                    <tr key={fb.id} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 font-mono font-bold">#{fb.id} (Resp #{fb.response_id})</td>
-                      <td className="py-3 px-4 font-semibold">{fb.feedback_type}</td>
-                      <td className="py-3 px-4 text-slate-700">{fb.description || '—'}</td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-800">{fb.status}</span>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {feedbackList.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-slate-500">
+                        No citizen feedback submissions recorded yet.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  ) : (
+                    feedbackList.map((fb) => (
+                      <tr key={fb.id} className="hover:bg-slate-50 dark:hover:bg-[#111C3D]/60">
+                        <td className="py-3 px-4 font-mono font-bold">#{fb.id} (Resp #{fb.response_id})</td>
+                        <td className="py-3 px-4 font-semibold">{fb.feedback_type}</td>
+                        <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{fb.description || '—'}</td>
+                        <td className="py-3 px-4">
+                          <Badge variant="default">{fb.status}</Badge>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* ============================================================ */}
-      {/*  SUBSECTION 6: AUDIT LOGS & MONGODB STATUS (FEATURE 11)      */}
+      {/*  SUBSECTION 6: AUDIT LOGS & MONGODB STATUS                   */}
       {/* ============================================================ */}
       {activeSubsection === 'audit' && (
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Card>
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="font-bold text-slate-900 text-base">Audit Logs, Request Traces & MongoDB Status</h3>
-              <p className="text-xs text-slate-500">Live UUID traces and cloud MongoDB archival state</p>
+              <CardTitle>Audit Logs, Request Traces &amp; MongoDB Status</CardTitle>
+              <CardDescription>Live UUID traces and cloud MongoDB archival state</CardDescription>
             </div>
-            <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
-              mongoStatus?.connected
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-slate-100 text-slate-700 border-slate-300'
-            }`}>
+            <Badge variant={mongoStatus?.connected ? 'supported' : 'default'}>
               MongoDB: {mongoStatus?.connected ? `Connected (${mongoStatus.database})` : (mongoStatus?.error || 'Disabled')}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="border border-slate-200 rounded-xl p-4 space-y-2">
-              <h4 className="font-bold text-slate-900">Recent Governance Events ({auditEvents.length})</h4>
+            </Badge>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+              <h4 className="font-bold">Recent Governance Events ({auditEvents.length})</h4>
               {auditEvents.length === 0 ? (
                 <p className="text-slate-500">No SQL audit events logged yet.</p>
               ) : (
                 auditEvents.slice(0, 6).map((ev) => (
-                  <div key={ev.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100 flex justify-between gap-2">
-                    <span className="font-semibold text-slate-800">{ev.action} · {ev.entity_type}</span>
-                    <span className="font-mono text-[10px] text-slate-500">{ev.trace_id.slice(0, 8)}</span>
+                  <div key={ev.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C3D] border border-slate-100 dark:border-slate-800 flex justify-between gap-2">
+                    <span className="font-semibold">{ev.action} · {ev.entity_type}</span>
+                    <span className="font-mono text-[10px] text-slate-400">{ev.trace_id?.slice(0, 8)}</span>
                   </div>
                 ))
               )}
             </div>
-            <div className="border border-slate-200 rounded-xl p-4 space-y-2">
-              <h4 className="font-bold text-slate-900">AI Request Pipeline Audits ({aiRequestAudits.length})</h4>
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+              <h4 className="font-bold">AI Request Pipeline Audits ({aiRequestAudits.length})</h4>
               {aiRequestAudits.length === 0 ? (
                 <p className="text-slate-500">No AI request audits recorded yet.</p>
               ) : (
                 aiRequestAudits.slice(0, 6).map((au) => (
-                  <div key={au.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100 flex justify-between gap-2">
-                    <span className="font-semibold text-slate-800">{au.model_name || 'Pipeline'} · {au.final_decision}</span>
-                    <span className="font-mono text-[10px] text-slate-500">{au.response_time_ms}ms</span>
+                  <div key={au.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C3D] border border-slate-100 dark:border-slate-800 flex justify-between gap-2">
+                    <span className="font-semibold">{au.model_name || 'Pipeline'} · {au.final_decision}</span>
+                    <span className="font-mono text-[10px] text-slate-400">{au.response_time_ms}ms</span>
                   </div>
                 ))
               )}
             </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* ============================================================ */}
-      {/*  SUBSECTION 7: MODEL & RAG REGISTRY (FEATURE 12)             */}
+      {/*  SUBSECTION 7: MODEL & RAG REGISTRY                          */}
       {/* ============================================================ */}
       {activeSubsection === 'models' && (
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-5">
-          <div>
-            <h3 className="font-bold text-slate-900 text-base">Model & RAG Configuration Registry</h3>
-            <p className="text-xs text-slate-500">Active models, retrieval parameters, and evaluation-gated promotions</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-500">Active LLM Model</span>
-              <div className="font-bold text-slate-900 text-sm">
-                {activeBundle?.active_model?.name || 'Gemini 2.5 Flash (Default)'}
-              </div>
-              <p className="text-slate-500">{activeBundle?.active_model?.model_identifier || 'gemini-2.5-flash'}</p>
+        <Card>
+          <CardHeader>
+            <CardTitle>Model &amp; RAG Configuration Registry</CardTitle>
+            <CardDescription>Active models, retrieval parameters, and evaluation-gated promotions</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700 space-y-1">
+              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Active LLM Model</span>
+              <div className="font-bold text-sm">{activeBundle?.active_model?.name || 'Gemini Flash (Default)'}</div>
+              <p className="text-slate-500 dark:text-slate-400">{activeBundle?.active_model?.model_identifier || 'gemini-2.5-flash'}</p>
             </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-500">Active RAG Policy</span>
-              <div className="font-bold text-slate-900 text-sm">
-                {activeBundle?.active_rag?.name || 'Hybrid Top-4 Verified'}
-              </div>
-              <p className="text-slate-500">top_k: {activeBundle?.active_rag?.top_k ?? 4} · threshold: {activeBundle?.active_rag?.similarity_threshold ?? 0.55}</p>
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700 space-y-1">
+              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Active RAG Policy</span>
+              <div className="font-bold text-sm">{activeBundle?.active_rag?.name || 'Hybrid Top-4 Verified'}</div>
+              <p className="text-slate-500 dark:text-slate-400">
+                top_k: {activeBundle?.active_rag?.top_k ?? 4} · threshold: {activeBundle?.active_rag?.similarity_threshold ?? 0.55}
+              </p>
             </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-500">Registered Models</span>
-              <div className="font-bold text-slate-900 text-sm">{models.length} Entries</div>
-              <p className="text-slate-500">Gated by factual accuracy &gt;= 80% &amp; hallucination &lt;= 10%</p>
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700 space-y-1">
+              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Registered Models</span>
+              <div className="font-bold text-sm">{models.length} Entries</div>
+              <p className="text-slate-500 dark:text-slate-400">Gated by factual accuracy &ge; 80% &amp; hallucination &le; 10%</p>
             </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
-      {/* ============================================================ */}
-      {/*  DRILLDOWN MODAL: CLAIM AUDIT ROW INSPECTOR                  */}
-      {/* ============================================================ */}
+      {/* Fallback Drilldown Modal for Trace Audits without Interaction ID */}
       {selectedAuditItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="w-full max-w-2xl bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-[#111C3D]">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
-                  {selectedAuditItem.id} · {selectedAuditItem.category}
-                </span>
-                <h3 className="text-base font-bold text-slate-900 mt-0.5">{selectedAuditItem.question}</h3>
+                <Badge variant="cyan">{selectedAuditItem.id} · {selectedAuditItem.category}</Badge>
+                <h3 className="text-base font-bold mt-1">{selectedAuditItem.question}</h3>
               </div>
               <button
                 type="button"
+                aria-label="Close drilldown modal"
                 onClick={() => setSelectedAuditItem(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-6 space-y-4 text-xs">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <span className="font-bold text-slate-700 block">1. Retrieved Grounding Evidence</span>
-                <p className="font-mono text-slate-800">{selectedAuditItem.evidence}</p>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-800 space-y-1">
+                <span className="font-bold block">1. Grounding Claims Breakdown</span>
+                <p className="font-mono text-slate-600 dark:text-slate-300">{selectedAuditItem.evidence}</p>
               </div>
-              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1">
-                <span className="font-bold text-amber-900 block">2. Raw LLM Candidate Output</span>
-                <p className="text-amber-950">{selectedAuditItem.rawCandidate}</p>
+              <div className="p-3.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30 space-y-1">
+                <span className="font-bold block">2. Candidate / Answer Output</span>
+                <p>{selectedAuditItem.rawCandidate}</p>
               </div>
-              {selectedAuditItem.correctedResponse && (
-                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
-                  <span className="font-bold text-emerald-900 block">3. Final Delivered / Corrected Output</span>
-                  <p className="text-emerald-950">{selectedAuditItem.correctedResponse}</p>
-                </div>
-              )}
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="font-semibold text-slate-600">
-                  Verdict: <strong className="text-slate-900">{selectedAuditItem.verdict}</strong> · NLI Score: <strong>{selectedAuditItem.nliScore}</strong>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                <span className="font-semibold">
+                  Verdict: <strong>{selectedAuditItem.verdict}</strong> · NLI Score: <strong>{selectedAuditItem.nliScore}</strong>
                 </span>
-                <span className="px-3 py-1 rounded-full font-bold bg-slate-100 text-slate-800">
-                  {selectedAuditItem.finalAction}
-                </span>
+                <Badge variant="default">{selectedAuditItem.finalAction}</Badge>
               </div>
             </div>
           </div>
         </div>
       )}
-
-      {/* ============================================================ */}
-      {/*  DRILLDOWN MODAL: 7-QUESTION INTERACTION INSPECTOR           */}
-      {/* ============================================================ */}
-      {selectedInteraction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-2xl">
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50 sticky top-0">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                  Interaction #{selectedInteraction.interaction_id} · {selectedInteraction.decision}
-                </span>
-                <h3 className="text-base font-bold text-slate-900">{selectedInteraction.question}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedInteraction(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-6 space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <strong className="block text-slate-800 mb-1">Q1. Raw LLM Generation</strong>
-                <p>{selectedInteraction.question_1_raw_generation?.raw_candidate_answer}</p>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <strong className="block text-slate-800 mb-1">
-                  Q2–Q6. Extracted Claims ({selectedInteraction.question_2_extracted_claims?.length ?? 0})
-                </strong>
-                <p className="text-slate-600">
-                  Supported: {selectedInteraction.question_4_supported_claims?.length ?? 0} · Contradicted: {selectedInteraction.question_5_contradicted_claims?.length ?? 0} · Insufficient: {selectedInteraction.question_6_insufficient_evidence_claims?.length ?? 0}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                <strong className="block text-emerald-900 mb-1">Q7. Delivered Final Answer</strong>
-                <p className="text-emerald-950">{selectedInteraction.question_7_corrections_made?.delivered_final_answer}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 };

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { motion, AnimatePresence } from "motion/react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/client";
 import GeoCivicLogo from "./GeoCivicLogo";
@@ -25,7 +27,7 @@ const AlertsIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
     <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-    <circle cx="18" cy="4" r="3" fill="#F59E0B" stroke="#0047BA" strokeWidth="1.5"/>
+    <circle cx="18" cy="4" r="3" fill="#06B6D4" stroke="#0B132B" strokeWidth="1.5"/>
   </svg>
 );
 
@@ -126,7 +128,7 @@ const SecurityIcon = () => (
 const SettingsIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="3"/>
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
   </svg>
 );
 
@@ -137,42 +139,40 @@ const LogoutIcon = () => (
   </svg>
 );
 
-// ─── Clean Data Arrays without hardcoded active states ─────────
-
 const NAVIGATION_SECTIONS = [
   {
     category: "OVERVIEW",
     items: [
-      { name: "Dashboard",              label: "Dashboard",              to: "/admin/dashboard",     Icon: DashboardIcon },
-      { name: "Live Monitoring",        label: "Live Monitoring",        to: "/admin/ai-monitoring", Icon: LiveMonitorIcon },
-      { name: "Notifications & Alerts", label: "Notifications & Alerts", to: "/admin/notifications", Icon: AlertsIcon },
+      { name: "Dashboard",              label: "Dashboard",              to: "/admin/dashboard",               Icon: DashboardIcon },
+      { name: "Live Monitoring",        label: "Live Monitoring",        to: "/admin/ai-monitoring",           Icon: LiveMonitorIcon },
+      { name: "Notifications & Alerts", label: "Notifications & Alerts", to: "/admin/notifications",           Icon: AlertsIcon },
     ]
   },
   {
     category: "GRIEVANCE OPERATIONS",
     items: [
-      { name: "Complaints",                label: "Complaints",                to: "/panchayat/dashboard", Icon: ComplaintsIcon },
-      { name: "Track Grievance",           label: "Track Grievance",           to: "/track",               Icon: TrackIcon },
-      { name: "Appeals Management",        label: "Appeals Management",        to: "/admin/appeals",       Icon: EvalReportsIcon },
-      { name: "Departments & Escalations", label: "Departments & Escalations", to: "/department/dashboard",Icon: DepartmentsIcon },
-      { name: "Reports & Analytics",       label: "Reports & Analytics",       to: "/research",            Icon: AnalyticsIcon },
+      { name: "Complaints",                label: "Complaints",                to: "/panchayat/dashboard",  Icon: ComplaintsIcon },
+      { name: "Track Grievance",           label: "Track Grievance",           to: "/track",                Icon: TrackIcon },
+      { name: "Appeals Management",        label: "Appeals Management",        to: "/admin/appeals",        Icon: EvalReportsIcon },
+      { name: "Departments & Escalations", label: "Departments & Escalations", to: "/department/dashboard", Icon: DepartmentsIcon },
+      { name: "Reports & Analytics",       label: "Reports & Analytics",       to: "/research",             Icon: AnalyticsIcon },
     ]
   },
   {
     category: "AI INTELLIGENCE",
     items: [
-      { name: "AI Verification Center",      label: "AI Verification Center",      to: "/admin/ai-monitoring", Icon: AIVerifyIcon },
-      { name: "Model & RAG Management",      label: "Model & RAG Management",      to: "/admin/knowledge-base",Icon: RagIcon },
-      { name: "Knowledge Base",              label: "Knowledge Base",              to: "/knowledge-base",      Icon: KnowledgeBaseIcon },
-      { name: "AI Feedback & Error Review", label: "AI Feedback & Error Review", to: "/ai-assistant",        Icon: FeedbackIcon },
+      { name: "AI Verification Center",    label: "AI Verification Center",    to: "/admin/ai-monitoring?tab=verification", Icon: AIVerifyIcon },
+      { name: "Model & RAG Management",    label: "Model & RAG Management",    to: "/admin/ai-monitoring?tab=models",       Icon: RagIcon },
+      { name: "Knowledge Base",            label: "Knowledge Base",            to: "/knowledge-base",                       Icon: KnowledgeBaseIcon },
+      { name: "AI Feedback & Error Review",label: "AI Feedback & Error Review",to: "/ai-assistant",                         Icon: FeedbackIcon },
     ]
   },
   {
     category: "ADMINISTRATION",
     items: [
-      { name: "Users & Roles",          label: "Officers & Roles",       to: "/admin/officers",      Icon: UsersIcon },
-      { name: "Audit Logs & Security",  label: "Audit Logs & Security",  to: "/admin/ai-monitoring", Icon: SecurityIcon },
-      { name: "Platform Settings",      label: "Platform Settings",      to: "/admin/ai-monitoring", Icon: SettingsIcon },
+      { name: "Users & Roles",          label: "Officers & Roles",       to: "/admin/officers",              Icon: UsersIcon },
+      { name: "Audit Logs & Security",  label: "Audit Logs & Security",  to: "/admin/ai-monitoring?tab=audit", Icon: SecurityIcon },
+      { name: "Platform Settings",      label: "Platform Settings",      to: "/admin/ai-monitoring?tab=models",Icon: SettingsIcon },
     ]
   }
 ];
@@ -193,21 +193,21 @@ const CITIZEN_NAVIGATION_SECTIONS = [
   {
     category: "SERVICES & AI HELP",
     items: [
-      { name: "AI Assistant",      label: "AI Assistant",     to: "/ai-assistant",         Icon: FeedbackIcon },
+      { name: "AI Assistant",      label: "AI Assistant",     to: "/ai-assistant",         Icon: AIVerifyIcon },
       { name: "Knowledge Base",    label: "Knowledge Base",   to: "/knowledge-base",       Icon: KnowledgeBaseIcon },
       { name: "Village Services",  label: "Village Services", to: "/citizen/services",     Icon: DepartmentsIcon },
     ]
   }
 ];
 
-const Sidebar = () => {
+const Sidebar = ({ collapsed = false, onToggleCollapse, mobileOpen = false, onCloseMobile }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isCitizen = user?.role === "CITIZEN";
   const sections = isCitizen ? CITIZEN_NAVIGATION_SECTIONS : NAVIGATION_SECTIONS;
 
-  const resolveActiveTab = (path, citizenMode) => {
+  const resolveActiveTab = (path, search, citizenMode) => {
     if (citizenMode) {
       if (path.includes("/submit") || path.includes("/complaints/new")) return "File Grievance";
       if (path.includes("/citizen/appeals")) return "My Appeals";
@@ -223,23 +223,30 @@ const Sidebar = () => {
     if (path === "/admin/notifications" || path === "/notifications") return "Notifications & Alerts";
     if (path === "/admin/appeals") return "Appeals Management";
     if (path === "/admin/officers") return "Users & Roles";
-    if (path === "/admin/ai-monitoring") return "Live Monitoring";
+    if (path === "/admin/ai-monitoring") {
+      const tab = new URLSearchParams(search).get("tab");
+      if (tab === "verification") return "AI Verification Center";
+      if (tab === "models") return "Model & RAG Management";
+      if (tab === "audit") return "Audit Logs & Security";
+      return "Live Monitoring";
+    }
     if (path === "/panchayat/dashboard") return "Complaints";
     if (path === "/track") return "Track Grievance";
     if (path === "/department/dashboard") return "Departments & Escalations";
     if (path === "/research" || path === "/research/dashboard") return "Reports & Analytics";
-    if (path === "/knowledge-base") return "Knowledge Base";
+    if (path === "/knowledge-base" || path === "/admin/knowledge-base") return "Knowledge Base";
     if (path === "/ai-assistant") return "AI Feedback & Error Review";
     return "Dashboard";
   };
 
-  // 1. Unified State: Single activeTab state variable tracking the active item globally
-  const [activeTab, setActiveTab] = useState(() => resolveActiveTab(window.location.pathname, user?.role === "CITIZEN"));
+  const [activeTab, setActiveTab] = useState(() =>
+    resolveActiveTab(window.location.pathname, window.location.search, user?.role === "CITIZEN")
+  );
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
-    setActiveTab(resolveActiveTab(location.pathname, isCitizen));
-  }, [location.pathname, isCitizen]);
+    setActiveTab(resolveActiveTab(location.pathname, location.search, isCitizen));
+  }, [location.pathname, location.search, isCitizen]);
 
   useEffect(() => {
     if (!user) {
@@ -265,190 +272,204 @@ const Sidebar = () => {
     };
   }, [user, isCitizen, location.pathname]);
 
-  return (
-    <aside style={{
-      width: "250px", minWidth: "250px",
-      background: "linear-gradient(180deg, #0047BA 0%, #00368C 100%)",
-      display: "flex", flexDirection: "column",
-      height: "100vh", maxHeight: "100vh",
-      borderTopRightRadius: "30px", borderBottomRightRadius: "30px",
-      boxShadow: "4px 0 24px rgba(0, 71, 186, 0.25)",
-      position: "sticky", top: 0, zIndex: 30, overflow: "visible",
-    }}>
-      
-      {/* ─── Top Brand: GEO CIVIC . Civic Intelligence ─── */}
-      <div style={{ padding: "22px 18px 16px 18px", borderBottom: "1px solid rgba(255, 255, 255, 0.1)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div style={{
-            width: "44px", height: "44px",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            flexShrink: 0,
-          }}>
-            <GeoCivicLogo className="w-11 h-11" />
-          </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ 
-              fontSize: "19px", fontWeight: 900, color: "#FFFFFF", 
-              letterSpacing: "0.5px", lineHeight: 1.1, 
-              fontFamily: "'Plus Jakarta Sans', sans-serif" 
-            }}>
-              GEO CIVIC
-            </div>
-            <div style={{ 
-              fontSize: "11px", fontWeight: 600, color: "#38BDF8", 
-              letterSpacing: "0.3px", marginTop: "2px", display: "flex", alignItems: "center", gap: "4px"
-            }}>
-              <span>•</span> Civic Intelligence
-            </div>
-          </div>
-        </div>
+  const renderSidebarBody = (isMobileDrawer = false) => {
+    const isMini = collapsed && !isMobileDrawer;
 
-        {/* Sub-label: ADMINISTRATION & AI RESEARCH */}
-        <div style={{ marginTop: "12px" }}>
-          <div style={{
-            display: "inline-block",
-            fontSize: "9px", fontWeight: 800, letterSpacing: "1.2px",
-            textTransform: "uppercase",
-            color: "#E0F2FE",
-            background: "rgba(255, 255, 255, 0.12)",
-            border: "1px solid rgba(56, 189, 248, 0.3)",
-            padding: "3px 8px", borderRadius: "6px"
-          }}>
-            {isCitizen ? "CITIZEN PORTAL & SERVICES" : "ADMINISTRATION & AI RESEARCH"}
-          </div>
-        </div>
-      </div>
-
-      {/* ─── Categorized Navigation List (Scrollable) ─── */}
-      <nav 
-        style={{ 
-          flex: 1, 
-          padding: "6px 0 16px 0", 
-          overflowY: "auto",
-          overflowX: "hidden"
+    return (
+      <div
+        className="flex flex-col h-full w-full text-white select-none"
+        style={{
+          background: isCitizen
+            ? "linear-gradient(180deg, #09152E 0%, #0D2042 60%, #0F2D54 100%)"
+            : "linear-gradient(180deg, #050A18 0%, #0B132B 55%, #111C3D 100%)",
         }}
-        className="gis-sidebar-scroll"
       >
-        {sections.map((section, sIdx) => (
-          <div key={section.category} style={{ marginTop: sIdx === 0 ? "4px" : "10px" }}>
-            
-            {/* Category Header */}
-            <div style={{
-              fontSize: "10px", fontWeight: 800, letterSpacing: "1.4px",
-              textTransform: "uppercase",
-              color: "rgba(186, 230, 253, 0.75)",
-              padding: "8px 20px 4px 20px",
-              fontFamily: "'Plus Jakarta Sans', sans-serif"
-            }}>
-              {section.category}
-            </div>
+        {/* Top Brand + Collapse Control */}
+        <div className={`border-b border-white/10 ${isMini ? "px-3 py-4" : "px-4 pt-5 pb-4"}`}>
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              to={isCitizen ? "/citizen/dashboard" : "/admin/dashboard"}
+              onClick={() => isMobileDrawer && onCloseMobile?.()}
+              className="flex items-center gap-3 min-w-0"
+            >
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/25 border border-cyan-400/25 flex items-center justify-center shrink-0">
+                <GeoCivicLogo className="w-8 h-8" />
+              </div>
+              {!isMini && (
+                <div className="min-w-0">
+                  <div className="text-base font-black tracking-tight text-white font-heading leading-none">
+                    GEO CIVIC
+                  </div>
+                  <div className="text-[10.5px] font-semibold text-cyan-300/85 mt-1 truncate">
+                    {isCitizen ? "Citizen Portal" : "Civic Governance SaaS"}
+                  </div>
+                </div>
+              )}
+            </Link>
 
-            {/* Section Items */}
-            {section.items.map((item) => {
-              // 4. Strict Conditional Styling: strictly checks activeTab === item.name
-              const isMatch = activeTab === item.name;
-
-              return (
-                <Link
-                  key={item.name} 
-                  to={item.to} 
-                  // 3. Fix Click/Routing Logic: clicking an item cleanly sets it as the ONLY active tab
-                  onClick={() => setActiveTab(item.name)}
-                  style={{
-                    display: "flex", alignItems: "center", gap: "11px",
-                    padding: "9px 0 9px 18px",
-                    margin: isMatch ? "2px 0 2px 10px" : "2px 0",
-                    textDecoration: "none",
-                    background: isMatch ? "#F0F4F9" : "transparent",
-                    borderRadius: isMatch ? "20px 0 0 20px" : "0",
-                    color: isMatch ? "#0047BA" : "rgba(255, 255, 255, 0.85)",
-                    fontWeight: isMatch ? 700 : 500,
-                    fontSize: "12.5px", fontFamily: "'Inter', sans-serif",
-                    transition: "all 0.15s ease",
-                    position: "relative",
-                  }}
-                  className={!isMatch ? "hover:bg-white/10 hover:text-white" : ""}
+            {isMobileDrawer ? (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            ) : (
+              onToggleCollapse && (
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  aria-label={isMini ? "Expand sidebar" : "Collapse sidebar"}
+                  title={isMini ? "Expand sidebar" : "Collapse sidebar"}
+                  className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
                 >
-                  {/* Curved Inverted Radius for Active Tab into #F0F4F9 */}
-                  {isMatch && (
-                    <>
-                      <span style={{
-                        position: "absolute", top: "-18px", right: 0,
-                        width: "18px", height: "18px",
-                        background: "transparent",
-                        borderBottomRightRadius: "18px",
-                        boxShadow: "7px 7px 0 7px #F0F4F9",
-                        pointerEvents: "none",
-                      }}/>
-                      <span style={{
-                        position: "absolute", bottom: "-18px", right: 0,
-                        width: "18px", height: "18px",
-                        background: "transparent",
-                        borderTopRightRadius: "18px",
-                        boxShadow: "7px -7px 0 7px #F0F4F9",
-                        pointerEvents: "none",
-                      }}/>
-                    </>
-                  )}
-                  <span style={{ 
-                    color: isMatch ? "#0047BA" : "rgba(255, 255, 255, 0.75)", 
-                    display: "flex", alignItems: "center", flexShrink: 0 
-                  }}>
-                    <item.Icon />
-                  </span>
-                  <span style={{ flex: 1, paddingRight: "8px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {item.label}
-                  </span>
-                  {(item.badge || ((item.name === "Notifications & Alerts" || item.name === "Notifications") && unreadNotifications > 0)) && (
-                    <span style={{
-                      marginRight: "14px",
-                      background: isMatch ? "#FF8A00" : "#F59E0B",
-                      color: isMatch ? "#FFFFFF" : "#1A202C",
-                      fontSize: "10px", fontWeight: 800,
-                      padding: "1px 6px", borderRadius: "9999px"
-                    }}>
-                      {(item.name === "Notifications & Alerts" || item.name === "Notifications") ? unreadNotifications : item.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-
+                  {isMini ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                </button>
+              )
+            )}
           </div>
-        ))}
-      </nav>
 
-      {/* ─── Bottom Actions (Logout) ─── */}
-      <div style={{ 
-        padding: "10px 14px 14px 14px", 
-        borderTop: "1px solid rgba(255, 255, 255, 0.12)" 
-      }}>
-        <button 
-          onClick={() => { logout(); navigate("/login"); }}
-          aria-label="Sign out of portal"
-          style={{
-            display: "flex", alignItems: "center", gap: "10px",
-            width: "100%", padding: "9px 14px",
-            border: "none", background: "rgba(255, 255, 255, 0.08)",
-            color: "rgba(255, 255, 255, 0.8)", fontSize: "12.5px",
-            fontFamily: "'Inter', sans-serif", cursor: "pointer", textAlign: "left",
-            borderRadius: "10px", transition: "all 0.15s ease",
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.color = "#FECACA";
-            e.currentTarget.style.background = "rgba(239, 68, 68, 0.2)";
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.color = "rgba(255, 255, 255, 0.8)";
-            e.currentTarget.style.background = "rgba(255, 255, 255, 0.08)";
-          }}
-        >
-          <LogoutIcon />
-          <span style={{ fontWeight: 600 }}>Sign Out</span>
-        </button>
+          {!isMini && (
+            <div className="mt-3 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500/15 via-indigo-500/15 to-violet-500/15 border border-cyan-400/20 text-[9.5px] font-extrabold text-cyan-200 tracking-widest uppercase text-center">
+              {isCitizen ? "Evidence-Grounded Citizen Desk" : "Admin & AI Command Suite"}
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable Navigation Links */}
+        <nav className="flex-1 overflow-y-auto gis-sidebar-scroll py-3 px-2.5 space-y-4">
+          {sections.map((section) => (
+            <div key={section.category}>
+              {!isMini && (
+                <div className="px-3 mb-1.5 text-[10px] font-extrabold text-slate-400/80 tracking-widest uppercase">
+                  {section.category}
+                </div>
+              )}
+
+              <div className="space-y-0.5">
+                {section.items.map((item) => {
+                  const isMatch = activeTab === item.name;
+                  const showBadge =
+                    (item.name === "Notifications & Alerts" || item.name === "Notifications") &&
+                    unreadNotifications > 0;
+
+                  return (
+                    <Link
+                      key={item.name}
+                      to={item.to}
+                      title={isMini ? item.label : undefined}
+                      onClick={() => {
+                        setActiveTab(item.name);
+                        if (isMobileDrawer) onCloseMobile?.();
+                      }}
+                      className={`group relative flex items-center gap-3 rounded-xl transition-all duration-150 ${
+                        isMini ? "justify-center px-2 py-2.5" : "px-3 py-2.5"
+                      } ${
+                        isMatch
+                          ? "bg-gradient-to-r from-cyan-500/20 via-indigo-500/25 to-violet-500/20 text-white border border-cyan-400/30 shadow-sm shadow-cyan-500/10"
+                          : "text-slate-300/90 hover:text-white hover:bg-white/8 border border-transparent"
+                      }`}
+                    >
+                      {isMatch && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-cyan-400 to-violet-400"
+                        />
+                      )}
+
+                      <span
+                        className={`flex items-center justify-center shrink-0 transition-colors ${
+                          isMatch ? "text-cyan-300" : "text-slate-400 group-hover:text-cyan-200"
+                        }`}
+                      >
+                        <item.Icon />
+                      </span>
+
+                      {!isMini && (
+                        <span className={`flex-1 text-[12.5px] truncate ${isMatch ? "font-bold" : "font-medium"}`}>
+                          {item.label}
+                        </span>
+                      )}
+
+                      {showBadge && (
+                        <span
+                          className={`${
+                            isMini
+                              ? "absolute top-1 right-1 min-w-[16px] h-4 px-1"
+                              : "px-1.5 py-0.5"
+                          } rounded-full text-[10px] font-extrabold bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 flex items-center justify-center`}
+                        >
+                          {unreadNotifications}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom Actions */}
+        <div className="p-3 border-t border-white/10">
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              if (isMobileDrawer) onCloseMobile?.();
+              navigate("/login");
+            }}
+            aria-label="Sign out of portal"
+            title={isMini ? "Sign Out" : undefined}
+            className={`w-full flex items-center gap-2.5 rounded-xl bg-white/8 hover:bg-rose-500/20 border border-white/10 hover:border-rose-400/40 text-slate-200 hover:text-rose-200 transition cursor-pointer ${
+              isMini ? "justify-center p-2.5" : "px-3.5 py-2.5"
+            }`}
+          >
+            <LogoutIcon />
+            {!isMini && <span className="text-xs font-semibold">Sign Out</span>}
+          </button>
+        </div>
       </div>
+    );
+  };
 
-    </aside>
+  return (
+    <>
+      {/* Desktop Sticky Collapsible Sidebar */}
+      <aside
+        className={`hidden lg:block sticky top-0 h-screen shrink-0 z-30 border-r border-cyan-500/15 shadow-2xl transition-all duration-200 ${
+          collapsed ? "w-[78px]" : "w-[258px]"
+        }`}
+      >
+        {renderSidebarBody(false)}
+      </aside>
+
+      {/* Mobile & Tablet Slide-Over Sidebar */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={onCloseMobile}
+              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            />
+            <motion.aside
+              initial={{ x: -270 }}
+              animate={{ x: 0 }}
+              exit={{ x: -270 }}
+              transition={{ type: "spring", damping: 28, stiffness: 280 }}
+              className="relative w-[268px] max-w-[85vw] h-full z-10 shadow-2xl border-r border-cyan-500/20"
+            >
+              {renderSidebarBody(true)}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
   );
 };
 

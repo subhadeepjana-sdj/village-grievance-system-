@@ -3,68 +3,59 @@ import api from '../api/client';
 
 const AuthContext = createContext();
 
-const DEFAULT_ADMIN_USER = {
-  id: 4,
-  email: 'admin@village.gov.in',
-  name: 'Divya Prasad',
-  role: 'ADMIN'
-};
-
 export const AuthProvider = ({ children }) => {
+  const [token, setToken] = useState(() => localStorage.getItem('token') || '');
   const [user, setUser] = useState(() => {
     try {
+      const storedToken = localStorage.getItem('token');
       const savedUser = localStorage.getItem('gis_user');
-      if (savedUser) return JSON.parse(savedUser);
-    } catch (e) {}
-    return DEFAULT_ADMIN_USER;
+      if (storedToken && savedUser) return JSON.parse(savedUser);
+    } catch {
+      // ignore invalid stored user
+    }
+    return null;
   });
 
-  const [token, setToken] = useState(() => localStorage.getItem('token') || '');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const initAuth = async () => {
       const storedToken = localStorage.getItem('token');
-      if (storedToken) {
-        try {
-          const res = await api.get('/users/me');
-          setUser(res.data);
-          localStorage.setItem('gis_user', JSON.stringify(res.data));
-        } catch (e) {
-          // Token might have expired, re-login demo admin
-          await autoLoginDemo();
-        }
-      } else {
-        await autoLoginDemo();
+      if (!storedToken) {
+        localStorage.removeItem('gis_user');
+        setUser(null);
+        return;
       }
-    };
-
-    const autoLoginDemo = async () => {
       try {
-        const res = await api.post('/auth/login', {
-          email: 'admin@village.gov.in',
-          password: 'Password123!'
-        });
-        const { access_token, role, user_id, name } = res.data;
-        const userData = { id: user_id, email: 'admin@village.gov.in', name: name || 'Divya Prasad', role };
-        localStorage.setItem('token', access_token);
-        localStorage.setItem('gis_user', JSON.stringify(userData));
-        setToken(access_token);
-        setUser(userData);
-      } catch (err) {
-        console.log('Using fallback demo profile');
+        const res = await api.get('/users/me');
+        setUser(res.data);
+        localStorage.setItem('gis_user', JSON.stringify(res.data));
+      } catch {
+        // Session expired or invalid — return cleanly to Login Page
+        localStorage.removeItem('token');
+        localStorage.removeItem('gis_user');
+        setToken('');
+        setUser(null);
       }
     };
 
     initAuth();
   }, []);
 
-  const login = async (email, password) => {
-    const res = await api.post('/auth/login', { email, password });
-    const { access_token, role, user_id, name } = res.data;
-    const userData = { id: user_id, email, name: name || 'Divya Prasad', role };
-    localStorage.setItem('token', access_token);
-    localStorage.setItem('gis_user', JSON.stringify(userData));
+  const login = async (emailOrPhone, password, remember = true) => {
+    const res = await api.post('/auth/login', { email: emailOrPhone, password });
+    const { access_token, role, user_id, name, email } = res.data;
+    const resolvedEmail = email || emailOrPhone;
+    const userData = { id: user_id, email: resolvedEmail, name: name || 'Portal User', role };
+
+    if (remember) {
+      localStorage.setItem('token', access_token);
+      localStorage.setItem('gis_user', JSON.stringify(userData));
+    } else {
+      localStorage.setItem('token', access_token);
+      localStorage.removeItem('gis_user');
+    }
+
     setToken(access_token);
     setUser(userData);
     return res.data;
@@ -78,20 +69,13 @@ export const AuthProvider = ({ children }) => {
   const switchRole = async (targetRole) => {
     const isAdmin = targetRole === 'ADMIN';
     const email = isAdmin ? 'admin@village.gov.in' : 'citizen@village.gov.in';
-    const fallbackUser = isAdmin
-      ? { id: 4, email: 'admin@village.gov.in', name: 'System Administrator', role: 'ADMIN' }
-      : { id: 1, email: 'citizen@village.gov.in', name: 'Rajesh Kumar', role: 'CITIZEN' };
 
     setLoading(true);
     try {
       const data = await login(email, 'Password123!');
       return data;
     } catch (err) {
-      localStorage.removeItem('token');
-      localStorage.setItem('gis_user', JSON.stringify(fallbackUser));
-      setToken('');
-      setUser(fallbackUser);
-      return fallbackUser;
+      throw err;
     } finally {
       setLoading(false);
     }

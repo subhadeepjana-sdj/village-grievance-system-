@@ -3,7 +3,7 @@ from pydantic import BaseModel, EmailStr
 from app.models.user import UserRole
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: str
     password: str
 
 class RegisterRequest(BaseModel):

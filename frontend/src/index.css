@@ -1,52 +1,90 @@
 @import "tailwindcss";
 
-/* ═══════════════════════════════════════════════════
-   GIS DESIGN SYSTEM  – Tailwind v4 compatible
-   ═══════════════════════════════════════════════════ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ═══════════════════════════════════════════════════════════════════
+   GEO CIVIC SAAS DESIGN SYSTEM — Deep Navy · Violet · Cyan · Teal
+   ═══════════════════════════════════════════════════════════════════ */
 
 :root {
-  --gis-blue:       #0047BA;
-  --gis-blue-dark:  #00368C;
-  --gis-blue-soft:  #E8F0FE;
-  --gis-cyan:       #00A3E0;
-  --gis-green:      #00B050;
-  --gis-green-soft: #E6F7ED;
-  --gis-orange:     #FF8A00;
-  --gis-red:        #FF4D4F;
-  --gis-bg:         #F0F4F9;
-  --gis-card:       #FFFFFF;
-  --gis-border:     #E2E8F0;
-  --gis-text:       #1A202C;
-  --gis-muted:      #64748B;
-  --gis-light:      #94A3B8;
-  /* legacy civic aliases */
-  --forest:         #153D32;
-  --forest-dark:    #0D2821;
-  --lime:           #D7F36A;
-  --ink:            #17221F;
-  --ink-secondary:  #404B46;
-  --ivory:          #F7F6F0;
-  --sage:           #EFF5EF;
-  --sage-border:    #DDE8DD;
-  --slate-muted:    #69736D;
-  --soft-border:    #E5E7DF;
-  --semantic-supported:    #00B050;
-  --semantic-contradicted: #FF4D4F;
-  --semantic-insufficient: #64748B;
+  /* Core Palette Tokens */
+  --navy-950: #050A18;
+  --navy-900: #0B132B;
+  --navy-800: #111C3D;
+  --navy-700: #1C2B59;
+  --violet-600: #7C3AED;
+  --indigo-600: #4F46E5;
+  --cyan-500: #06B6D4;
+  --teal-500: #14B8A6;
+
+  /* Light Mode Surfaces */
+  --surface-page: #F4F7FB;
+  --surface-card: #FFFFFF;
+  --surface-elevated: #F8FAFC;
+  --border-subtle: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  /* Compatibility Aliases */
+  --gis-blue: #1E3A8A;
+  --gis-blue-dark: #0B132B;
+  --gis-blue-soft: #EEF2FF;
+  --gis-cyan: #06B6D4;
+  --gis-green: #14B8A6;
+  --gis-green-soft: #CCFBF1;
+  --gis-orange: #F59E0B;
+  --gis-red: #F43F5E;
+  --gis-bg: var(--surface-page);
+  --gis-card: var(--surface-card);
+  --gis-border: var(--border-subtle);
+  --gis-text: var(--text-primary);
+  --gis-muted: var(--text-muted);
+  --gis-light: #94A3B8;
+
+  /* Legacy aliases preserved for backward compatibility */
+  --forest: #0F766E;
+  --forest-dark: #0B132B;
+  --lime: #2DD4BF;
+  --ink: #0F172A;
+  --ink-secondary: #334155;
+  --ivory: #F8FAFC;
+  --sage: #F0FDFA;
+  --sage-border: #CCFBF1;
+  --slate-muted: #64748B;
+  --soft-border: #E2E8F0;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+.dark {
+  --surface-page: #050A18;
+  --surface-card: #0B132B;
+  --surface-elevated: #111C3D;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --gis-bg: var(--surface-page);
+  --gis-card: var(--surface-card);
+  --gis-border: var(--border-subtle);
+  --gis-text: var(--text-primary);
+  --gis-muted: var(--text-muted);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
 
 body {
-  background-color: var(--gis-bg);
-  color: var(--gis-text);
+  background-color: var(--surface-page);
+  color: var(--text-primary);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   min-height: 100vh;
   margin: 0;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-h1,h2,h3,h4,h5,h6 {
+h1, h2, h3, h4, h5, h6 {
   font-family: 'Plus Jakarta Sans', sans-serif;
   letter-spacing: -0.02em;
 }
@@ -55,101 +93,199 @@ h1,h2,h3,h4,h5,h6 {
 .font-body     { font-family: 'Inter', sans-serif; }
 .font-editorial { font-family: 'Plus Jakarta Sans', sans-serif; }
 
-/* ─── Card primitives ─────────────────────────────── */
+/* ─── Card Primitives ─────────────────────────────────────────────── */
 .gis-card, .civic-card {
-  background: #FFFFFF;
+  background: var(--surface-card);
+  color: var(--text-primary);
   border-radius: 1rem;
-  border: 1px solid #E5E7DF;
-  box-shadow: 0 2px 8px rgba(0,71,186,0.04);
-  transition: box-shadow 0.2s ease;
-}
-.gis-card:hover, .civic-card:hover {
-  box-shadow: 0 6px 20px rgba(0,71,186,0.09);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 2px 10px rgba(11, 19, 43, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
-/* ─── Forest dark panel (hero showcase bg) ─────────── */
+.gis-card:hover, .civic-card:hover {
+  box-shadow: 0 10px 28px rgba(11, 19, 43, 0.08);
+}
+
+.dark .gis-card, .dark .civic-card {
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* ─── Deep Navy & Glassmorphism Surfaces ──────────────────────────── */
+.navy-command-surface {
+  background: linear-gradient(135deg, #070D21 0%, #0E1838 55%, #131F48 100%);
+  color: #F8FAFC;
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  box-shadow: 0 16px 40px -12px rgba(5, 10, 24, 0.55);
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.dark .glass-panel, .glass-navy {
+  background: rgba(11, 19, 43, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  color: #F8FAFC;
+}
+
 .civic-panel-forest {
-  background: linear-gradient(135deg, #153D32 0%, #0D2821 60%, #071A14 100%);
+  background: linear-gradient(135deg, #0B132B 0%, #1C2541 55%, #312E81 100%);
   border-radius: 1.5rem;
   position: relative;
   overflow: hidden;
 }
 
-/* ─── Buttons ─────────────────────────────────────── */
+/* ─── Modern Gradient & SaaS Buttons ──────────────────────────────── */
 .btn-gis-primary, .btn-civic-primary {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  background: #0047BA; color: #fff; font-weight: 700; font-size: 0.875rem;
-  padding: 0.65rem 1.4rem; border-radius: 0.875rem; border: 1px solid transparent;
-  transition: all 0.18s ease; cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0,71,186,0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: linear-gradient(135deg, #1E3A8A 0%, #4F46E5 55%, #7C3AED 100%);
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 0.875rem;
+  padding: 0.65rem 1.4rem;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all 0.2s ease;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.25);
   text-decoration: none;
 }
+
 .btn-gis-primary:hover, .btn-civic-primary:hover {
-  background: #00368C; transform: translateY(-1px);
-  box-shadow: 0 7px 20px rgba(0,71,186,0.32);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(124, 58, 237, 0.35);
+  filter: brightness(1.06);
 }
 
 .btn-gis-secondary, .btn-civic-secondary {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  background: #fff; color: #1A202C; font-weight: 600; font-size: 0.875rem;
-  padding: 0.65rem 1.4rem; border-radius: 0.875rem; border: 1px solid #E2E8F0;
-  transition: all 0.18s ease; cursor: pointer; text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 0.65rem 1.4rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border-subtle);
+  transition: all 0.18s ease;
+  cursor: pointer;
+  text-decoration: none;
 }
+
 .btn-gis-secondary:hover, .btn-civic-secondary:hover {
-  border-color: #0047BA; color: #0047BA; background: #F0F4FB;
+  border-color: #06B6D4;
+  color: #0891B2;
+  background: rgba(6, 182, 212, 0.06);
+}
+
+.dark .btn-gis-secondary:hover, .dark .btn-civic-secondary:hover {
+  color: #22D3EE;
+  background: rgba(6, 182, 212, 0.12);
 }
 
 .btn-gis-cyan, .btn-civic-lime {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  background: #D7F36A; color: #153D32; font-weight: 700; font-size: 0.875rem;
-  padding: 0.65rem 1.4rem; border-radius: 0.875rem;
-  transition: all 0.18s ease; cursor: pointer; text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: linear-gradient(135deg, #06B6D4 0%, #14B8A6 100%);
+  color: #042F2E;
+  font-weight: 700;
+  font-size: 0.875rem;
+  padding: 0.65rem 1.4rem;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: all 0.18s ease;
+  cursor: pointer;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(6, 182, 212, 0.28);
 }
+
 .btn-gis-cyan:hover, .btn-civic-lime:hover {
-  background: #c8e85c; transform: translateY(-1px);
+  transform: translateY(-1px);
+  filter: brightness(1.05);
 }
 
-/* ─── Status pills ────────────────────────────────── */
+/* ─── Status Pills & Verification Badges ──────────────────────────── */
 .gis-pill-open {
-  border: 1.5px solid #00A3E0; color: #00A3E0;
-  background: rgba(0,163,224,0.07); border-radius: 9999px;
-  padding: 0.2rem 0.85rem; font-size: 0.7rem; font-weight: 700;
-  display: inline-flex; align-items: center;
-}
-.gis-pill-closed {
-  background: #00B050; color: #fff; border-radius: 9999px;
-  padding: 0.2rem 0.85rem; font-size: 0.7rem; font-weight: 700;
-  display: inline-flex; align-items: center;
-}
-.gis-pill-progress {
-  border: 1.5px solid #FF8A00; color: #FF8A00;
-  background: rgba(255,138,0,0.07); border-radius: 9999px;
-  padding: 0.2rem 0.85rem; font-size: 0.7rem; font-weight: 700;
-  display: inline-flex; align-items: center;
+  border: 1.5px solid #06B6D4;
+  color: #0891B2;
+  background: rgba(6, 182, 212, 0.1);
+  border-radius: 9999px;
+  padding: 0.2rem 0.85rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
 }
 
-/* ─── Scrollbar ───────────────────────────────────── */
+.gis-pill-closed {
+  background: #14B8A6;
+  color: #fff;
+  border-radius: 9999px;
+  padding: 0.2rem 0.85rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+}
+
+.gis-pill-progress {
+  border: 1.5px solid #7C3AED;
+  color: #7C3AED;
+  background: rgba(124, 58, 237, 0.1);
+  border-radius: 9999px;
+  padding: 0.2rem 0.85rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+}
+
+.badge-supported    { background: rgba(20, 184, 166, 0.14); color: #0F766E; border: 1px solid rgba(20, 184, 166, 0.35); border-radius: 9999px; padding: 2px 10px; font-size: 0.7rem; font-weight: 700; }
+.badge-contradicted { background: rgba(244, 63, 94, 0.14); color: #BE123C; border: 1px solid rgba(244, 63, 94, 0.35); border-radius: 9999px; padding: 2px 10px; font-size: 0.7rem; font-weight: 700; }
+.badge-insufficient { background: rgba(148, 163, 184, 0.16); color: #475569; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 9999px; padding: 2px 10px; font-size: 0.7rem; font-weight: 700; }
+.badge-pending      { background: rgba(6, 182, 212, 0.14); color: #0E7490; border: 1px solid rgba(6, 182, 212, 0.35); border-radius: 9999px; padding: 2px 10px; font-size: 0.7rem; font-weight: 700; }
+.badge-in-progress  { background: rgba(124, 58, 237, 0.14); color: #6D28D9; border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 9999px; padding: 2px 10px; font-size: 0.7rem; font-weight: 700; }
+
+.dark .badge-supported    { color: #2DD4BF; }
+.dark .badge-contradicted { color: #FB7185; }
+.dark .badge-insufficient { color: #CBD5E1; }
+.dark .badge-pending      { color: #22D3EE; }
+.dark .badge-in-progress  { color: #A78BFA; }
+
+/* ─── Custom Scrollbar ────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--gis-bg); }
-::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
-::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.55); }
 
 .gis-sidebar-scroll::-webkit-scrollbar { width: 4px; }
 .gis-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
-.gis-sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 9999px; }
-.gis-sidebar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); }
+.gis-sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 9999px; }
+.gis-sidebar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.38); }
 
-
-/* ─── Entrance animation ──────────────────────────── */
+/* ─── Entrance & Subtle Grid Animations ───────────────────────────── */
 @keyframes gisFadeIn {
-  from { opacity:0; transform:translateY(8px); }
-  to   { opacity:1; transform:translateY(0); }
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-.animate-gis-fade { animation: gisFadeIn 0.3s cubic-bezier(0.16,1,0.3,1) forwards; }
+.animate-gis-fade { animation: gisFadeIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 
-/* ─── Badges ──────────────────────────────────────── */
-.badge-supported   { background:#E6F7ED; color:#00B050; border:1px solid #A3E3BE; border-radius:6px; padding:2px 8px; font-size:0.7rem; font-weight:700; }
-.badge-contradicted{ background:#FFF1F0; color:#FF4D4F; border:1px solid #FFCCC7; border-radius:6px; padding:2px 8px; font-size:0.7rem; font-weight:700; }
-.badge-insufficient{ background:#F1F5F9; color:#64748B; border:1px solid #E2E8F0; border-radius:6px; padding:2px 8px; font-size:0.7rem; font-weight:700; }
-.badge-pending     { background:#E8F0FE; color:#0047BA; border:1px solid #BFDBFE; border-radius:6px; padding:2px 8px; font-size:0.7rem; font-weight:700; }
-.badge-in-progress { background:#FFF4E5; color:#FF8A00; border:1px solid #FED7AA; border-radius:6px; padding:2px 8px; font-size:0.7rem; font-weight:700; }
+.bg-navy-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}

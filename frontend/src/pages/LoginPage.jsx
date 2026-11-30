@@ -1,44 +1,131 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  User, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  ArrowRight, 
-  Moon, 
-  Sun, 
-  Check, 
+import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
+import panchayatHeroBg from '../assets/panchayat-hero-bg.jpg';
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  Users,
+  Search,
+  Bot,
+  ShieldCheck,
+  LogIn,
   AlertCircle,
   Sparkles,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Sun,
+  Moon,
+  Leaf,
 } from 'lucide-react';
-import NeumorphicWaveLogo from '../components/NeumorphicWaveLogo';
-import './LoginPage.css';
 
 const DEMO_ACCOUNTS = [
-  { role: 'CITIZEN', email: 'citizen@village.gov.in', label: 'Citizen', name: 'Rajesh Kumar', badge: 'Public' },
+  { role: 'CITIZEN', email: 'citizen@village.gov.in', label: 'Citizen', name: 'Rajesh Kumar', badge: 'User' },
+  { role: 'ADMIN', email: 'admin@village.gov.in', label: 'Admin', name: 'Divya Prasad', badge: 'Admin' },
   { role: 'PANCHAYAT_STAFF', email: 'staff@village.gov.in', label: 'Panchayat Staff', name: 'Staff Anjali', badge: 'Triage' },
-  { role: 'DEPARTMENT_OFFICIAL', email: 'official@water.gov.in', label: 'Water Officer', name: 'Officer Vikram', badge: 'Field' },
-  { role: 'APPELLATE_OFFICER', email: 'appellate@village.gov.in', label: 'Appellate Officer', name: 'Officer Priya Nair', badge: 'Appeals' },
-  { role: 'ADMIN', email: 'admin@village.gov.in', label: 'Admin', name: 'Divya Prasad', badge: 'Super' },
-  { role: 'RESEARCHER', email: 'researcher@village.gov.in', label: 'Researcher', name: 'Dr. Sunita Sharma', badge: 'Research' }
+  { role: 'DEPARTMENT_OFFICIAL', email: 'official@water.gov.in', label: 'Water Officer', name: 'Officer Vikram', badge: 'Dept' },
+  { role: 'APPELLATE_OFFICER', email: 'appellate@village.gov.in', label: 'Appellate Authority', name: 'Priya Nair', badge: 'Appeals' },
+  { role: 'RESEARCHER', email: 'researcher@village.gov.in', label: 'AI Researcher', name: 'Dr. Sunita Sharma', badge: 'Lab' },
+];
+
+const AshokaEmblemSVG = ({ className = 'w-11 h-14' }) => (
+  <svg viewBox="0 0 64 82" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
+    {/* Lion Capital Silhouette */}
+    <path
+      d="M32 6C27.5 6 24.5 9.2 24.5 13.5C24.5 16 25.5 18.2 27 19.6V25H37V19.6C38.5 18.2 39.5 16 39.5 13.5C39.5 9.2 36.5 6 32 6ZM21 12.5C17.5 12.5 15 15.2 15 18.8C15 21.8 16.8 24.1 19.2 25H23.5V19.5C22.2 18.4 21.5 16.7 21.5 14.8C21.5 14 21.3 13.2 21 12.5ZM43 12.5C42.7 13.2 42.5 14 42.5 14.8C42.5 16.7 41.8 18.4 40.5 19.5V25H44.8C47.2 24.1 49 21.8 49 18.8C49 15.2 46.5 12.5 43 12.5Z"
+      fill="currentColor"
+    />
+    <path
+      d="M21 27.5H43C44.5 27.5 45.5 28.5 45.5 30V36.5C45.5 38 44.5 39 43 39H21C19.5 39 18.5 38 18.5 36.5V30C18.5 28.5 19.5 27.5 21 27.5Z"
+      stroke="currentColor"
+      strokeWidth="2.2"
+    />
+    {/* Abacus & Ashoka Chakra */}
+    <rect x="15" y="42" width="34" height="10" rx="2" stroke="currentColor" strokeWidth="2.2" />
+    <circle cx="32" cy="47" r="3.6" stroke="currentColor" strokeWidth="1.6" />
+    <circle cx="22.5" cy="47" r="1.5" fill="currentColor" />
+    <circle cx="41.5" cy="47" r="1.5" fill="currentColor" />
+    {/* Pedestal Lotus Base */}
+    <path d="M18 53C18 57 24 60 32 60C40 60 46 57 46 53H18Z" stroke="currentColor" strokeWidth="2" />
+    <rect x="14" y="61.5" width="36" height="3.2" rx="1.5" fill="currentColor" />
+    {/* Satyameva Jayate Motto */}
+    <text
+      x="32"
+      y="76"
+      textAnchor="middle"
+      fill="currentColor"
+      fontSize="8.5"
+      fontWeight="700"
+      fontFamily="sans-serif"
+    >
+      सत्यमेव जयते
+    </text>
+  </svg>
+);
+
+const CivicCrestLogo = () => (
+  <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-16 h-16 mx-auto" aria-hidden="true">
+    {/* Sun / Warm Amber Arc */}
+    <path d="M16 40C16 26.745 26.745 16 40 16C53.255 16 64 26.745 64 40" stroke="#F59E0B" strokeWidth="4.5" strokeLinecap="round" />
+    {/* Community Family Figures */}
+    <circle cx="40" cy="29" r="4" fill="#1E40AF" />
+    <path d="M33 43C33 38.5 36.1 35.5 40 35.5C43.9 35.5 47 38.5 47 43V48H33V43Z" fill="#1E40AF" />
+    <circle cx="27.5" cy="34.5" r="3" fill="#0EA5E9" />
+    <path d="M22.5 45.5C22.5 42 24.8 39.5 27.8 39.5C30 39.5 31.6 40.8 32.3 42.8V48H22.5V45.5Z" fill="#0EA5E9" />
+    <circle cx="52.5" cy="34.5" r="3" fill="#0EA5E9" />
+    <path d="M47.7 42.8C48.4 40.8 50 39.5 52.2 39.5C55.2 39.5 57.5 42 57.5 45.5V48H47.7V42.8Z" fill="#0EA5E9" />
+    {/* Cradle Green Leaves */}
+    <path d="M16 44C17 57 26.5 64.5 39 65C32 58 24 51.5 16 44Z" fill="#16A34A" />
+    <path d="M64 44C63 57 53.5 64.5 41 65C48 58 56 51.5 64 44Z" fill="#22C55E" />
+  </svg>
+);
+
+const FEATURE_BADGES = [
+  {
+    label: 'Submit Complaints',
+    icon: Users,
+    to: '/submit',
+    ring: 'bg-sky-50 border-sky-200 text-sky-600 shadow-sky-400/25',
+  },
+  {
+    label: 'Track Status',
+    icon: Search,
+    to: '/track',
+    ring: 'bg-amber-50 border-amber-200 text-amber-600 shadow-amber-400/25',
+  },
+  {
+    label: 'Get AI Assistance',
+    icon: Bot,
+    to: '/ai-assistant',
+    ring: 'bg-violet-50 border-violet-200 text-violet-600 shadow-violet-400/25',
+  },
+  {
+    label: 'Trusted & Verified',
+    icon: ShieldCheck,
+    to: '/public-stats',
+    ring: 'bg-teal-50 border-teal-200 text-teal-600 shadow-teal-400/25',
+  },
 ];
 
 const LoginPage = () => {
+  const [portalMode, setPortalMode] = useState('CITIZEN'); // 'CITIZEN' | 'ADMIN'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [isDarkMode, setIsDarkMode] = useState(false);
   const [showDemoRoles, setShowDemoRoles] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const [infoMessage, setInfoMessage] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const { login } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const redirectByRole = (role) => {
@@ -59,25 +146,26 @@ const LoginPage = () => {
         navigate('/research');
         break;
       default:
-        navigate('/dashboard');
+        navigate('/citizen/dashboard');
         break;
     }
   };
 
   const handleSubmit = async (e) => {
-    if (e) e.preventDefault();
-    if (!email || !password) {
-      setError('Please enter your username/email and password.');
+    e.preventDefault();
+    if (!email.trim() || !password) {
+      setError('Please enter your Email or Mobile Number and Password.');
       return;
     }
     setError('');
     setInfoMessage('');
     setLoading(true);
     try {
-      const data = await login(email, password);
+      const data = await login(email.trim(), password, rememberMe);
+      toast.success(`Welcome back, ${data.name || 'User'}!`, `Signed in as ${data.role}`);
       redirectByRole(data.role);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Invalid email or password.');
+      setError(err.response?.data?.detail || 'Invalid credentials. Please verify your email/mobile and password.');
     } finally {
       setLoading(false);
     }
@@ -90,306 +178,357 @@ const LoginPage = () => {
     setInfoMessage('');
     setLoading(true);
     try {
-      const data = await login(demoEmail, 'Password123!');
+      const data = await login(demoEmail, 'Password123!', rememberMe);
+      toast.success(`Signed in as ${data.name}`, `${data.role} Workspace`);
       redirectByRole(data.role);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Demo login failed.');
+      setError(err.response?.data?.detail || 'Demo sign-in failed.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleForgotPassword = (e) => {
-    e.preventDefault();
-    navigate('/forgot-password');
-  };
-
-  const handleSocialClick = (provider) => {
-    // Quick convenience: map Google to Citizen, Discord to Panchayat, Facebook to Admin or show alert
-    if (provider === 'Google') {
-      handleQuickLogin('citizen@village.gov.in');
-    } else if (provider === 'Discord') {
-      handleQuickLogin('staff@village.gov.in');
-    } else {
-      handleQuickLogin('admin@village.gov.in');
-    }
+  const handleDigiLockerClick = () => {
+    setError('');
+    setInfoMessage(
+      'DigiLocker / MeriPehchaan SSO requires an official government client ID. Use your registered Email/Mobile above or expand "Quick Demo Access" below to sign in.'
+    );
+    toast.info('DigiLocker SSO', 'Configure MeriPehchaan OAuth keys or sign in using Email/Password.');
   };
 
   return (
-    <div className={`neumorphic-login-root ${isDarkMode ? 'dark' : ''}`}>
-      {/* ─── Ambient Decorative Neumorphic Shapes ─── */}
-      <div className="neu-ambient-ring-tl" />
-      <div className="neu-ambient-sphere-tr" />
-      <div className="neu-ambient-ring-bl" />
-      
-      {/* Bottom-right curved "MORE THAN A GAME" corner matching reference */}
-      <div className="neu-ambient-corner-br hidden sm:flex">
-        <div className="text-right tracking-widest text-[9px] font-bold leading-tight" style={{ color: 'var(--neu-text-muted)' }}>
-          <div>MORE</div>
-          <div>THAN</div>
-          <div>A GAME</div>
-          <div className="w-4 h-[2px] bg-slate-400 dark:bg-slate-600 ml-auto mt-1" />
-        </div>
-      </div>
+    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col justify-between bg-[#EEF5FF] dark:bg-[#050A18] text-slate-900 dark:text-slate-100">
+      {/* Scenic Gram Panchayat Hero Backdrop */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-300"
+        style={{
+          backgroundImage: `url(${panchayatHeroBg})`,
+          opacity: isDark ? 0.22 : 1,
+        }}
+      />
+      {/* Gentle Daylight Legibility Wash on Left + Top */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-r from-white/85 via-white/55 to-sky-100/30 dark:from-[#050A18]/92 dark:via-[#050A18]/80 dark:to-[#0B132B]/75 pointer-events-none"
+      />
 
-      {/* ─── Top Right Moon / Sun Toggle ─── */}
+      {/* Bottom Violet-Cyan Horizon Accent Curve matching reference UI */}
+      <div
+        aria-hidden="true"
+        className="absolute bottom-0 left-0 right-0 h-16 sm:h-20 bg-gradient-to-r from-violet-700/85 via-indigo-600/75 to-cyan-500/70 pointer-events-none"
+        style={{
+          clipPath: 'polygon(0 55%, 35% 95%, 100% 35%, 100% 100%, 0% 100%)',
+        }}
+      />
+
+      {/* Top Right Subtle Light / Dark Theme Toggle */}
       <button
         type="button"
-        onClick={() => setIsDarkMode(!isDarkMode)}
-        className="neu-theme-toggle"
-        title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        aria-label="Toggle Theme"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        className="fixed top-4 right-4 z-30 p-2.5 rounded-xl bg-white/85 dark:bg-[#0B132B]/85 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-md text-slate-700 dark:text-cyan-300 hover:scale-105 transition cursor-pointer"
       >
-        {isDarkMode ? (
-          <Sun className="w-5 h-5 text-amber-400 transition-transform duration-300 rotate-0 hover:rotate-90" />
-        ) : (
-          <Moon className="w-5 h-5 text-slate-800 transition-transform duration-300 -rotate-12 hover:rotate-0" />
-        )}
+        {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-700" />}
       </button>
 
-      {/* ─── Main Login Container ─── */}
-      <div className="w-full max-w-[380px] sm:max-w-[400px] flex flex-col items-center z-10 px-2 space-y-6">
-        
-        {/* ─── 3D Wave Squircle Emblem ─── */}
-        <div className="neu-brand-squircle mb-1">
-          <NeumorphicWaveLogo size={70} className="w-[70px] h-[70px]" />
-        </div>
-
-        {/* ─── Title & Subtitle ─── */}
-        <div className="text-center space-y-1.5">
-          <h1 
-            className="text-3xl sm:text-[34px] font-black tracking-tight"
-            style={{ color: 'var(--neu-text-primary)' }}
-          >
-            Welcome Back
-          </h1>
-          <p 
-            className="text-[13px] font-medium tracking-[0.18em]"
-            style={{ color: 'var(--neu-text-secondary)' }}
-          >
-            Sign in to continue
-          </p>
-        </div>
-
-        {/* ─── Notifications / Error Banner ─── */}
-        {error && (
-          <div className="w-full p-3 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs flex items-center gap-2.5 animate-fadeIn">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {infoMessage && (
-          <div className="w-full p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 text-xs flex items-center gap-2.5 animate-fadeIn">
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>{infoMessage}</span>
-          </div>
-        )}
-
-        {/* ─── Credential Form ─── */}
-        <form onSubmit={handleSubmit} className="w-full space-y-4">
-          
-          {/* Username / Email Input */}
-          <div className="neu-input-wrapper">
-            <User 
-              className="w-5 h-5 shrink-0 transition-colors" 
-              style={{ color: 'var(--neu-text-secondary)' }} 
-            />
-            <input
-              type="text"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Username or Email"
-              className="neu-input-field"
-              autoComplete="username"
-            />
-          </div>
-
-          {/* Password Input */}
-          <div className="neu-input-wrapper">
-            <Lock 
-              className="w-5 h-5 shrink-0 transition-colors" 
-              style={{ color: 'var(--neu-text-secondary)' }} 
-            />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="neu-input-field"
-              autoComplete="current-password"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="p-1 focus:outline-none transition-colors"
-              style={{ color: 'var(--neu-text-secondary)' }}
-              title={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? (
-                <EyeOff className="w-4 h-4 hover:opacity-80" />
-              ) : (
-                <Eye className="w-4 h-4 hover:opacity-80" />
-              )}
-            </button>
-          </div>
-
-          {/* Remember Me & Forgot Password Row */}
-          <div className="flex items-center justify-between px-2 pt-0.5 text-xs font-semibold select-none">
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <div 
-                className={`neu-checkbox ${rememberMe ? 'checked' : ''}`}
-                onClick={() => setRememberMe(!rememberMe)}
-              >
-                {rememberMe && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
+      {/* Main Split Content Container */}
+      <div className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-8 lg:py-10 flex flex-col lg:flex-row items-center justify-between gap-10 lg:gap-14">
+        {/* ================= LEFT COLUMN: CIVIC HERO ================= */}
+        <motion.div
+          initial={{ opacity: 0, x: -16 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.45 }}
+          className="w-full lg:w-[54%] flex flex-col justify-between space-y-8"
+        >
+          {/* National Emblem + Portal Header */}
+          <div className="flex items-center gap-4 text-slate-800 dark:text-slate-100">
+            <AshokaEmblemSVG className="w-12 h-16 text-slate-800 dark:text-slate-100 shrink-0" />
+            <div className="h-14 w-[1.5px] bg-slate-500/50 dark:bg-slate-600 shrink-0" />
+            <div className="leading-snug">
+              <div className="text-lg sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white font-heading">
+                Village Grievance
+                <br />
+                Redressal System
               </div>
-              <span style={{ color: 'var(--neu-text-secondary)' }}>
-                Remember Me
+              <p className="text-xs sm:text-sm italic font-medium text-slate-600 dark:text-cyan-300 mt-0.5">
+                Ask &bull; Grievance &bull; Get It Resolved
+              </p>
+            </div>
+          </div>
+
+          {/* Primary Headline & Subtitle */}
+          <div className="space-y-4 pt-2">
+            <h1 className="text-4xl sm:text-5xl xl:text-[54px] font-black tracking-tight leading-[1.08] text-slate-900 dark:text-white font-heading">
+              Bridging{' '}
+              <span className="text-[#2563EB] dark:text-cyan-400">Citizens</span>
+              <br />
+              and{' '}
+              <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-cyan-500 bg-clip-text text-transparent">
+                Government
               </span>
-            </label>
+            </h1>
 
+            <p className="text-sm sm:text-lg font-medium text-slate-700 dark:text-slate-300 max-w-lg leading-relaxed">
+              A Smart, Transparent and AI-Powered Platform for Village Grievance Redressal
+            </p>
+          </div>
+
+          {/* 4 Glowing Feature Badges */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-lg pt-1">
+            {FEATURE_BADGES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  className="group flex flex-col items-center text-center gap-2 focus:outline-none"
+                >
+                  <div
+                    className={`w-14 h-14 rounded-full border-2 flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105 ${item.ring}`}
+                  >
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 leading-tight group-hover:text-indigo-700 dark:group-hover:text-cyan-300">
+                    {item.label.split(' ').slice(0, -1).join(' ')}
+                    <br />
+                    {item.label.split(' ').slice(-1)[0]}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* Bottom-Left Floating Trust Pill */}
+          <div className="pt-2 lg:pt-8">
+            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl bg-white/75 dark:bg-[#0B132B]/80 backdrop-blur-md border border-white/70 dark:border-slate-700/70 shadow-sm text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <span className="w-6 h-6 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
+                <Leaf className="w-3.5 h-3.5" />
+              </span>
+              <span>Digital Governance for a Better Tomorrow</span>
+            </div>
+          </div>
+        </motion.div>
+
+        {/* ================= RIGHT COLUMN: LOGIN CARD ================= */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.08 }}
+          className="w-full max-w-[440px] shrink-0"
+        >
+          <div className="rounded-[28px] bg-white/95 dark:bg-[#0B132B]/95 backdrop-blur-xl border border-white/90 dark:border-cyan-500/25 shadow-2xl shadow-slate-900/15 p-6 sm:p-8 space-y-5">
+            {/* Civic Crest & Title */}
+            <div className="text-center space-y-1.5">
+              <CivicCrestLogo />
+              <h2 className="text-2xl sm:text-[26px] font-extrabold text-slate-900 dark:text-white tracking-tight pt-1">
+                Welcome Back!
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Login to access your account
+              </p>
+            </div>
+
+            {/* Citizen / User vs Admin Segmented Pill Switcher */}
+            <div
+              role="tablist"
+              aria-label="Select portal login role"
+              className="grid grid-cols-2 p-1 rounded-full bg-slate-100 dark:bg-[#111C3D] border border-slate-200/80 dark:border-slate-700/70"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={portalMode === 'CITIZEN'}
+                onClick={() => {
+                  setPortalMode('CITIZEN');
+                  setError('');
+                }}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  portalMode === 'CITIZEN'
+                    ? 'bg-gradient-to-r from-violet-600 via-indigo-500 to-cyan-500 text-white shadow-md shadow-indigo-500/25'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>Citizen / User</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={portalMode === 'ADMIN'}
+                onClick={() => {
+                  setPortalMode('ADMIN');
+                  setError('');
+                }}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  portalMode === 'ADMIN'
+                    ? 'bg-gradient-to-r from-violet-600 via-indigo-500 to-cyan-500 text-white shadow-md shadow-indigo-500/25'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Admin</span>
+              </button>
+            </div>
+
+            {/* Alert Banners */}
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-200 text-xs flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {infoMessage && (
+              <div
+                role="status"
+                className="p-3 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-200 dark:border-cyan-500/30 text-cyan-900 dark:text-cyan-200 text-xs flex items-start gap-2"
+              >
+                <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-cyan-600 dark:text-cyan-400" />
+                <span>{infoMessage}</span>
+              </div>
+            )}
+
+            {/* Login Form */}
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              {/* Email or Mobile Number */}
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter Email or Mobile Number"
+                  autoComplete="username"
+                  aria-label="Email or Mobile Number"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50/70 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500 transition"
+                />
+              </div>
+
+              {/* Password */}
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter Password"
+                  autoComplete="current-password"
+                  aria-label="Password"
+                  className="w-full pl-10 pr-10 py-3 rounded-xl bg-slate-50/70 dark:bg-[#111C3D] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500 transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+
+              {/* Remember Me & Forgot Password */}
+              <div className="flex items-center justify-between text-xs pt-0.5">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 font-medium select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer"
+                  />
+                  <span>Remember Me</span>
+                </label>
+
+                <Link
+                  to="/forgot-password"
+                  className="font-bold text-violet-600 dark:text-cyan-400 hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
+
+              {/* Primary Gradient Login Button */}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-500 to-cyan-500 hover:brightness-105 text-white font-bold text-sm sm:text-base shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{loading ? 'Signing in...' : 'Login'}</span>
+              </button>
+            </form>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3 text-xs text-slate-400">
+              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
+              <span>or</span>
+              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
+            </div>
+
+            {/* Login with DigiLocker */}
             <button
               type="button"
-              onClick={handleForgotPassword}
-              className="font-bold transition-opacity hover:opacity-80"
-              style={{ color: 'var(--neu-accent)' }}
+              onClick={handleDigiLockerClick}
+              className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#111C3D] border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2.5 transition cursor-pointer shadow-2xs"
             >
-              Forgot Password?
+              <AshokaEmblemSVG className="w-4 h-5 text-slate-700 dark:text-slate-200" />
+              <span>Login with DigiLocker</span>
             </button>
-          </div>
 
-          {/* Login Button with Arrow Badge */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="neu-btn-login mt-2"
-          >
-            <span className="mx-auto text-[17px]">
-              {loading ? 'Signing in...' : 'Login'}
-            </span>
-            <div className="neu-login-arrow-circle">
-              <ArrowRight className="w-5 h-5 text-white stroke-[2.5]" />
+            {/* Register Link */}
+            <div className="text-center text-xs text-slate-600 dark:text-slate-400 pt-1">
+              Don&apos;t have an account?{' '}
+              <Link
+                to="/register"
+                className="font-bold text-violet-600 dark:text-cyan-400 hover:underline"
+              >
+                Register Here
+              </Link>
             </div>
-          </button>
-        </form>
 
-        {/* ─── "OR CONTINUE WITH" Divider ─── */}
-        <div className="w-full flex items-center gap-3 pt-2">
-          <div className="flex-1 h-[1.5px] bg-gradient-to-r from-transparent to-slate-300 dark:to-slate-700" />
-          <span 
-            className="text-[11px] font-bold tracking-[0.2em] whitespace-nowrap uppercase"
-            style={{ color: 'var(--neu-text-secondary)' }}
-          >
-            Or Continue With
-          </span>
-          <div className="flex-1 h-[1.5px] bg-gradient-to-l from-transparent to-slate-300 dark:to-slate-700" />
-        </div>
+            {/* Discreet Quick Demo Access Drawer */}
+            <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowDemoRoles((p) => !p)}
+                className="w-full flex items-center justify-center gap-1.5 py-1 text-[11px] font-bold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-cyan-300 transition cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
+                <span>Quick Demo Access ({portalMode === 'ADMIN' ? 'Admin / Officers' : 'Citizen / All Roles'})</span>
+                {showDemoRoles ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
 
-        {/* ─── Social Providers (Google, Discord, Facebook) ─── */}
-        <div className="flex items-center justify-center gap-5 pt-1">
-          {/* Google Button */}
-          <button
-            type="button"
-            onClick={() => handleSocialClick('Google')}
-            className="neu-social-btn"
-            title="Sign in with Google (Demo: Citizen)"
-          >
-            <svg viewBox="0 0 24 24" className="w-6 h-6">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-            </svg>
-          </button>
-
-          {/* Discord Button */}
-          <button
-            type="button"
-            onClick={() => handleSocialClick('Discord')}
-            className="neu-social-btn"
-            title="Sign in with Discord (Demo: Staff)"
-          >
-            <svg viewBox="0 0 24 24" className="w-6 h-6" fill="#5865F2">
-              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
-            </svg>
-          </button>
-
-          {/* Facebook Button */}
-          <button
-            type="button"
-            onClick={() => handleSocialClick('Facebook')}
-            className="neu-social-btn"
-            title="Sign in with Facebook (Demo: Admin)"
-          >
-            <svg viewBox="0 0 24 24" className="w-6 h-6" fill="#1877F2">
-              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-            </svg>
-          </button>
-        </div>
-
-        {/* ─── Collapsible 1-Click Demo Accounts Switcher ─── */}
-        <div className="w-full pt-1">
-          <button
-            type="button"
-            onClick={() => setShowDemoRoles(!showDemoRoles)}
-            className="w-full flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold tracking-wider uppercase transition-colors hover:opacity-90"
-            style={{ color: 'var(--neu-accent)' }}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>1-Click Demo Accounts</span>
-            {showDemoRoles ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
-
-          {showDemoRoles && (
-            <div className="mt-2.5 p-3 rounded-2xl space-y-2 neu-demo-accordion animate-fadeIn">
-              <div className="text-[10px] font-semibold text-center pb-1" style={{ color: 'var(--neu-text-secondary)' }}>
-                Select any verified village portal role to instant-login:
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => handleQuickLogin(acc.email)}
-                    disabled={loading}
-                    className="neu-demo-chip"
-                  >
-                    <div>
-                      <div className="text-[11px] font-bold">{acc.label}</div>
-                      <div className="text-[9px] font-normal" style={{ color: 'var(--neu-text-muted)' }}>{acc.name}</div>
-                    </div>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold">
-                      {acc.badge}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {showDemoRoles && (
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <button
+                      key={acc.email}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleQuickLogin(acc.email)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111C3D] hover:border-cyan-500/60 text-left flex items-center justify-between gap-1.5 transition cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">{acc.label}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{acc.name}</div>
+                      </div>
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-700 dark:bg-cyan-500/15 dark:text-cyan-300 shrink-0">
+                        {acc.badge}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-
-        {/* ─── Bottom Footer Tagline ─── */}
-        <div className="pt-4 text-center">
-          <p 
-            className="text-[10px] sm:text-[11px] font-bold tracking-[0.28em] uppercase select-none"
-            style={{ color: 'var(--neu-text-secondary)' }}
-          >
-            PLAY &bull; COMPETE &bull; GROW TOGETHER
-          </p>
-          <div className="mt-2 text-[11px]" style={{ color: 'var(--neu-text-muted)' }}>
-            New user?{' '}
-            <Link 
-              to="/register" 
-              className="font-bold underline hover:opacity-80"
-              style={{ color: 'var(--neu-accent)' }}
-            >
-              Register here
-            </Link>
           </div>
-        </div>
-
+        </motion.div>
       </div>
     </div>
   );
