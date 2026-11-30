@@ -105,6 +105,46 @@ export const analyticsService = {
     const res = await api.get<OfficerPerformanceResponse>('/admin/analytics/officer-performance', { params });
     return res.data;
   },
+  getReportsSummary: async (params?: {
+    date_from?: string;
+    date_to?: string;
+    department_id?: number;
+    village_id?: number;
+    category?: string;
+  }) => {
+    const res = await api.get('/admin/reports/summary', { params });
+    return res.data;
+  },
+  getReportsDepartments: async (params?: {
+    date_from?: string;
+    date_to?: string;
+    department_id?: number;
+    village_id?: number;
+    category?: string;
+  }) => {
+    const res = await api.get('/admin/reports/departments', { params });
+    return res.data;
+  },
+  getReportsTrends: async (params?: {
+    date_from?: string;
+    date_to?: string;
+    department_id?: number;
+    village_id?: number;
+    category?: string;
+  }) => {
+    const res = await api.get('/admin/reports/trends', { params });
+    return res.data;
+  },
+  exportReportsJson: async (params?: {
+    date_from?: string;
+    date_to?: string;
+    department_id?: number;
+    village_id?: number;
+    category?: string;
+  }) => {
+    const res = await api.get('/admin/reports/export', { params: { ...params, format: 'json' } });
+    return res.data;
+  },
 };
 
 export default analyticsService;

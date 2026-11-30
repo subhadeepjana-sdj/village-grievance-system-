@@ -225,12 +225,24 @@ class TestMongoDBPersistence(unittest.TestCase):
 
     def test_07_admin_statistics_zero_without_dummy_fallbacks(self):
         from app.database.session import SessionLocal, Base, engine
-        from app.models.ai_records import AIQuery, AIResponse, Evidence, VerificationResult, AIResponseCitation
+        from app.models.ai_records import (
+            AIQuery,
+            AIResponse,
+            Evidence,
+            VerificationResult,
+            AIResponseCitation,
+            AICorrectionLog,
+            AIAbstentionLog,
+            AIVerificationFeedback,
+        )
 
         Base.metadata.create_all(bind=engine)
         db = SessionLocal()
         try:
+            db.query(AIVerificationFeedback).delete()
             db.query(AIResponseCitation).delete()
+            db.query(AIAbstentionLog).delete()
+            db.query(AICorrectionLog).delete()
             db.query(VerificationResult).delete()
             db.query(Evidence).delete()
             db.query(AIResponse).delete()

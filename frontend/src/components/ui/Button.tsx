@@ -2,17 +2,19 @@ import React from 'react';
 import { cn } from '../../lib/utils';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'cyan' | 'violet' | 'ghost' | 'danger' | 'navy';
+  variant?: 'primary' | 'secondary' | 'cyan' | 'teal' | 'violet' | 'ghost' | 'danger' | 'navy';
   size?: 'sm' | 'md' | 'lg';
 }
 
 const VARIANT_STYLES = {
   primary:
-    'bg-gradient-to-r from-[#1E3A8A] via-[#4F46E5] to-[#7C3AED] text-white shadow-md shadow-indigo-600/20 hover:shadow-lg hover:shadow-violet-600/25 hover:brightness-105 border border-white/10',
+    'bg-gradient-to-r from-[#4338CA] via-[#4F46E5] to-[#6C5CE7] text-white shadow-md shadow-indigo-600/20 hover:shadow-lg hover:shadow-violet-600/25 hover:brightness-105 border border-white/10',
   secondary:
-    'bg-white dark:bg-[#111C3D] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:border-cyan-500/60 hover:text-cyan-700 dark:hover:text-cyan-300 shadow-2xs',
+    'bg-white dark:bg-[#171B3A] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:border-cyan-500/60 hover:text-cyan-700 dark:hover:text-cyan-300 shadow-2xs',
   cyan:
-    'bg-gradient-to-r from-cyan-500 to-teal-500 text-slate-950 font-bold shadow-md shadow-cyan-500/25 hover:brightness-105 border border-white/20',
+    'bg-gradient-to-r from-[#22B8CF] to-cyan-400 text-slate-950 font-bold shadow-md shadow-cyan-500/25 hover:brightness-105 border border-white/20',
+  teal:
+    'bg-gradient-to-r from-[#12B886] to-teal-500 text-slate-950 font-bold shadow-md shadow-teal-500/25 hover:brightness-105 border border-white/20',
   violet:
     'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-600/25 hover:brightness-105 border border-white/10',
   navy:

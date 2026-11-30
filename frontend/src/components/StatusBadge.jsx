@@ -8,6 +8,9 @@ import {
   CheckCircle2,
   XCircle,
   Lock,
+  RotateCcw,
+  Flame,
+  Scale,
 } from 'lucide-react';
 
 const statusConfig = {
@@ -50,6 +53,21 @@ const statusConfig = {
     bg: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
     icon: XCircle,
     label: 'Rejected',
+  },
+  REOPENED: {
+    bg: 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+    icon: RotateCcw,
+    label: 'Reopened',
+  },
+  ESCALATED: {
+    bg: 'bg-rose-50 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/35',
+    icon: Flame,
+    label: 'Escalated',
+  },
+  APPEALED: {
+    bg: 'bg-purple-50 text-purple-800 border-purple-300 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/35',
+    icon: Scale,
+    label: 'Appealed',
   },
   CLOSED: {
     bg: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',

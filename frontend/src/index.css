@@ -8,14 +8,14 @@
 
 :root {
   /* Core Palette Tokens */
-  --navy-950: #050A18;
-  --navy-900: #0B132B;
-  --navy-800: #111C3D;
-  --navy-700: #1C2B59;
-  --violet-600: #7C3AED;
-  --indigo-600: #4F46E5;
-  --cyan-500: #06B6D4;
-  --teal-500: #14B8A6;
+  --navy-950: #0F132C;
+  --navy-900: #171B3A;
+  --navy-800: #1E244D;
+  --navy-700: #283063;
+  --violet-600: #6C5CE7;
+  --indigo-600: #4338CA;
+  --cyan-500: #22B8CF;
+  --teal-500: #12B886;
 
   /* Light Mode Surfaces */
   --surface-page: #F4F7FB;

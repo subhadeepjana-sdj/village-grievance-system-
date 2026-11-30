@@ -14,11 +14,38 @@ class ComplaintCreate(BaseModel):
 class ComplaintUpdate(BaseModel):
     status: Optional[ComplaintStatus] = None
     department_id: Optional[int] = None
+    assigned_officer_id: Optional[int] = None
     priority: Optional[ComplaintPriority] = None
     remarks: Optional[str] = None
     allow_resolution_without_report: Optional[bool] = False
     exception_reason: Optional[str] = None
     expected_resolution_date: Optional[datetime] = None
+
+
+class ComplaintRemarkCreate(BaseModel):
+    content: str
+    is_internal: bool = False
+    remark_type: Optional[str] = None
+
+
+class ComplaintRemarkOut(BaseModel):
+    id: int
+    complaint_id: int
+    author_name: str
+    author_role: str
+    remark_type: str
+    is_internal: bool
+    content: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class AdminAssignRequest(BaseModel):
+    department_id: Optional[int] = None
+    officer_id: Optional[int] = None
+    reason: Optional[str] = None
 
 class ComplaintStatusHistoryOut(BaseModel):
     id: int

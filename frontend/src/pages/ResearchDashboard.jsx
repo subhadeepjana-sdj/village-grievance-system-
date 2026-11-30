@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import api from '../api/client';
 import { adminService } from '../services/adminService';
@@ -35,6 +35,8 @@ import {
 
 const ResearchDashboard = () => {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeResearchTab = searchParams.get('tab') || 'overview';
   const [metrics, setMetrics] = useState([]);
   const [benchmarks, setBenchmarks] = useState([]);
   const [ragConfigs, setRagConfigs] = useState([]);
@@ -133,48 +135,48 @@ const ResearchDashboard = () => {
 
   const accuracyChartData = activeRunMetrics.length > 0
     ? [
-        {
-          name: 'Standalone LLM',
-          FactualAccuracy: Number((mA?.factual_accuracy ?? 0).toFixed(1)),
-          HallucinationRate: Number((mA?.hallucination_rate ?? 0).toFixed(1)),
-          Faithfulness: Number((mA?.faithfulness ?? 0).toFixed(1)),
-        },
-        {
-          name: 'LLM + RAG',
-          FactualAccuracy: Number((mB?.factual_accuracy ?? 0).toFixed(1)),
-          HallucinationRate: Number((mB?.hallucination_rate ?? 0).toFixed(1)),
-          Faithfulness: Number((mB?.faithfulness ?? 0).toFixed(1)),
-        },
-        {
-          name: 'RAG + Verification',
-          FactualAccuracy: Number((mC?.factual_accuracy ?? 0).toFixed(1)),
-          HallucinationRate: Number((mC?.hallucination_rate ?? 0).toFixed(1)),
-          Faithfulness: Number((mC?.faithfulness ?? 0).toFixed(1)),
-        },
-      ]
+      {
+        name: 'Standalone LLM',
+        FactualAccuracy: Number((mA?.factual_accuracy ?? 0).toFixed(1)),
+        HallucinationRate: Number((mA?.hallucination_rate ?? 0).toFixed(1)),
+        Faithfulness: Number((mA?.faithfulness ?? 0).toFixed(1)),
+      },
+      {
+        name: 'LLM + RAG',
+        FactualAccuracy: Number((mB?.factual_accuracy ?? 0).toFixed(1)),
+        HallucinationRate: Number((mB?.hallucination_rate ?? 0).toFixed(1)),
+        Faithfulness: Number((mB?.faithfulness ?? 0).toFixed(1)),
+      },
+      {
+        name: 'RAG + Verification',
+        FactualAccuracy: Number((mC?.factual_accuracy ?? 0).toFixed(1)),
+        HallucinationRate: Number((mC?.hallucination_rate ?? 0).toFixed(1)),
+        Faithfulness: Number((mC?.faithfulness ?? 0).toFixed(1)),
+      },
+    ]
     : [];
 
   const prfChartData = activeRunMetrics.length > 0
     ? [
-        {
-          name: 'Standalone LLM',
-          Precision: Number(((mA?.precision ?? 0) <= 1 ? (mA?.precision ?? 0) * 100 : (mA?.precision ?? 0)).toFixed(1)),
-          Recall: Number(((mA?.recall ?? 0) <= 1 ? (mA?.recall ?? 0) * 100 : (mA?.recall ?? 0)).toFixed(1)),
-          F1Score: Number(((mA?.f1_score ?? 0) <= 1 ? (mA?.f1_score ?? 0) * 100 : (mA?.f1_score ?? 0)).toFixed(1)),
-        },
-        {
-          name: 'LLM + RAG',
-          Precision: Number(((mB?.precision ?? 0) <= 1 ? (mB?.precision ?? 0) * 100 : (mB?.precision ?? 0)).toFixed(1)),
-          Recall: Number(((mB?.recall ?? 0) <= 1 ? (mB?.recall ?? 0) * 100 : (mB?.recall ?? 0)).toFixed(1)),
-          F1Score: Number(((mB?.f1_score ?? 0) <= 1 ? (mB?.f1_score ?? 0) * 100 : (mB?.f1_score ?? 0)).toFixed(1)),
-        },
-        {
-          name: 'RAG + Verification',
-          Precision: Number(((mC?.precision ?? 0) <= 1 ? (mC?.precision ?? 0) * 100 : (mC?.precision ?? 0)).toFixed(1)),
-          Recall: Number(((mC?.recall ?? 0) <= 1 ? (mC?.recall ?? 0) * 100 : (mC?.recall ?? 0)).toFixed(1)),
-          F1Score: Number(((mC?.f1_score ?? 0) <= 1 ? (mC?.f1_score ?? 0) * 100 : (mC?.f1_score ?? 0)).toFixed(1)),
-        },
-      ]
+      {
+        name: 'Standalone LLM',
+        Precision: Number(((mA?.precision ?? 0) <= 1 ? (mA?.precision ?? 0) * 100 : (mA?.precision ?? 0)).toFixed(1)),
+        Recall: Number(((mA?.recall ?? 0) <= 1 ? (mA?.recall ?? 0) * 100 : (mA?.recall ?? 0)).toFixed(1)),
+        F1Score: Number(((mA?.f1_score ?? 0) <= 1 ? (mA?.f1_score ?? 0) * 100 : (mA?.f1_score ?? 0)).toFixed(1)),
+      },
+      {
+        name: 'LLM + RAG',
+        Precision: Number(((mB?.precision ?? 0) <= 1 ? (mB?.precision ?? 0) * 100 : (mB?.precision ?? 0)).toFixed(1)),
+        Recall: Number(((mB?.recall ?? 0) <= 1 ? (mB?.recall ?? 0) * 100 : (mB?.recall ?? 0)).toFixed(1)),
+        F1Score: Number(((mB?.f1_score ?? 0) <= 1 ? (mB?.f1_score ?? 0) * 100 : (mB?.f1_score ?? 0)).toFixed(1)),
+      },
+      {
+        name: 'RAG + Verification',
+        Precision: Number(((mC?.precision ?? 0) <= 1 ? (mC?.precision ?? 0) * 100 : (mC?.precision ?? 0)).toFixed(1)),
+        Recall: Number(((mC?.recall ?? 0) <= 1 ? (mC?.recall ?? 0) * 100 : (mC?.recall ?? 0)).toFixed(1)),
+        F1Score: Number(((mC?.f1_score ?? 0) <= 1 ? (mC?.f1_score ?? 0) * 100 : (mC?.f1_score ?? 0)).toFixed(1)),
+      },
+    ]
     : [];
 
   const exportBenchmarkJson = () => {
@@ -235,7 +237,99 @@ const ResearchDashboard = () => {
             </Button>
           </div>
         </div>
+
+        {/* Sub-view Tabs for Research Sidebar Navigation */}
+        <div className="relative mt-6 pt-4 border-t border-white/10 flex flex-wrap gap-2">
+          {[
+            { id: 'overview', label: 'Research Dashboard' },
+            { id: 'experiments', label: 'Experiments & Model Comparison' },
+            { id: 'dataset', label: 'Evaluation Dataset' },
+            { id: 'reports', label: 'Evaluation Reports' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSearchParams(t.id === 'overview' ? {} : { tab: t.id })}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeResearchTab === t.id
+                ? 'bg-cyan-500 text-slate-950'
+                : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </motion.section>
+
+      {activeResearchTab === 'dataset' && (
+        <Card>
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <CardTitle>Evaluation Dataset Management</CardTitle>
+              <CardDescription>Live indexed civic documents and question-evidence test cases used in comparative benchmarks</CardDescription>
+            </div>
+            <Link to="/knowledge-base">
+              <Button variant="cyan" size="sm">Manage Knowledge Base Corpus →</Button>
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {kbDocs.length === 0 ? (
+                <div className="col-span-full p-8 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-xl text-slate-500">
+                  No evaluation charters uploaded yet. Upload documents in Knowledge Base to benchmark retrieval and verification.
+                </div>
+              ) : (
+                kbDocs.map((doc) => (
+                  <div key={doc.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#1E244D]/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                    <div className="font-bold truncate">{doc.title}</div>
+                    <div className="text-[11px] text-slate-500">{doc.source || 'Gram Panchayat'} · v{doc.version || '1.0'}</div>
+                    <Badge variant={doc.status === 'indexed' || doc.indexed_status ? 'supported' : 'warning'}>
+                      {doc.status === 'indexed' || doc.indexed_status ? 'Indexed in Vector DB' : 'Pending Index'}
+                    </Badge>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {activeResearchTab === 'reports' && (
+        <Card>
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <CardTitle>Archived Evaluation &amp; Ablation Reports ({experimentRuns.length})</CardTitle>
+              <CardDescription>Download structured benchmark JSON reports or compare Config A/B/C runs below</CardDescription>
+            </div>
+            {activeRunMetrics.length > 0 && (
+              <Button variant="teal" size="sm" onClick={exportBenchmarkJson}>
+                <Download className="w-3.5 h-3.5" /> Export Active Run Report (JSON)
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-2.5 text-xs">
+            {experimentRuns.length === 0 ? (
+              <p className="text-slate-500 py-6 text-center">No evaluation reports generated yet. Run a comparative experiment above.</p>
+            ) : (
+              experimentRuns.map((run) => {
+                const cRow = run.rows.find((r) => r.config_type === 'RAG_VERIFICATION');
+                return (
+                  <div key={run.run_id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#1E244D]/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="font-mono font-bold">{run.run_id}</span>
+                      <div className="text-[11px] text-slate-500">{run.timestamp ? new Date(run.timestamp).toLocaleString() : 'Recorded'}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {cRow && <Badge variant="supported">Accuracy: {cRow.factual_accuracy.toFixed(1)}% · Hallucination: {cRow.hallucination_rate.toFixed(1)}%</Badge>}
+                      <Button size="sm" variant="secondary" onClick={() => setSelectedRunId(run.run_id)}>Select Run</Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* 2. Key Accuracy & Hallucination KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -483,11 +577,10 @@ const ResearchDashboard = () => {
                     key={run.run_id}
                     type="button"
                     onClick={() => setSelectedRunId(run.run_id)}
-                    className={`w-full text-left p-3 rounded-xl border text-xs transition cursor-pointer flex items-center justify-between gap-2 ${
-                      isSelected
-                        ? 'bg-violet-50 dark:bg-violet-500/15 border-violet-400 text-violet-950 dark:text-white'
-                        : 'bg-slate-50 dark:bg-[#111C3D] border-slate-200 dark:border-slate-800 hover:border-cyan-500/40'
-                    }`}
+                    className={`w-full text-left p-3 rounded-xl border text-xs transition cursor-pointer flex items-center justify-between gap-2 ${isSelected
+                      ? 'bg-violet-50 dark:bg-violet-500/15 border-violet-400 text-violet-950 dark:text-white'
+                      : 'bg-slate-50 dark:bg-[#111C3D] border-slate-200 dark:border-slate-800 hover:border-cyan-500/40'
+                      }`}
                   >
                     <div className="min-w-0">
                       <span className="font-mono font-bold block truncate">{run.run_id}</span>
@@ -558,11 +651,10 @@ const ResearchDashboard = () => {
                   key={idx}
                   type="button"
                   onClick={() => setSelectedCaseIdx(idx)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    selectedCaseIdx === idx
-                      ? 'bg-gradient-to-r from-[#1E3A8A] to-violet-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#111C3D]'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${selectedCaseIdx === idx
+                    ? 'bg-gradient-to-r from-[#1E3A8A] to-violet-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#111C3D]'
+                    }`}
                 >
                   Test Case #{idx + 1}
                 </button>

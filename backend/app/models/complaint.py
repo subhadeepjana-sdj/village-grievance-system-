@@ -15,6 +15,9 @@ class ComplaintStatus(str, enum.Enum):
     AWAITING_CITIZEN_RESPONSE = "AWAITING_CITIZEN_RESPONSE"
     RESOLVED = "RESOLVED"
     REJECTED = "REJECTED"
+    REOPENED = "REOPENED"
+    ESCALATED = "ESCALATED"
+    APPEALED = "APPEALED"
     CLOSED = "CLOSED"
 
 class ComplaintPriority(str, enum.Enum):
@@ -64,6 +67,7 @@ class Complaint(Base):
     appeals = relationship("Appeal", back_populates="complaint", cascade="all, delete-orphan")
     resolution_reports = relationship("ResolutionReport", back_populates="complaint", cascade="all, delete-orphan")
     interim_updates = relationship("InterimUpdate", back_populates="complaint", cascade="all, delete-orphan")
+    remarks_entries = relationship("ComplaintRemark", back_populates="complaint", cascade="all, delete-orphan")
 
 class ComplaintStatusHistory(Base):
     __tablename__ = "complaint_status_history"
@@ -77,3 +81,22 @@ class ComplaintStatusHistory(Base):
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
 
     complaint = relationship("Complaint", back_populates="history")
+
+
+class ComplaintRemark(Base):
+    """Structured internal admin notes vs citizen-visible public responses on a complaint."""
+
+    __tablename__ = "complaint_remarks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    complaint_id = Column(Integer, ForeignKey("complaints.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    author_name = Column(String(120), nullable=False)
+    author_role = Column(String(40), nullable=False)
+    remark_type = Column(String(30), nullable=False, default="PUBLIC_RESPONSE", index=True)
+    is_internal = Column(Boolean, nullable=False, default=False, index=True)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow, index=True)
+
+    complaint = relationship("Complaint", back_populates="remarks_entries")
+    created_by = relationship("User", foreign_keys=[created_by_id])

@@ -1,92 +1,123 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/client';
+import { adminService } from '../services/adminService';
+import StatusBadge from '../components/StatusBadge';
 import ModerationChannelsPanel from '../components/admin/ModerationChannelsPanel';
+import { Button } from '../components/ui';
 import {
-  Building2,
-  Search,
-  CheckCircle2,
   AlertCircle,
-  Clock,
-  FileText,
-  Filter,
-  X,
-  MapPin,
-  Plus,
-  MoreVertical,
+  AlertTriangle,
   Camera,
   Check,
-  ShieldCheck,
+  CheckCircle2,
+  ChevronLeft,
   ChevronRight,
-  Sparkles,
-  RefreshCw,
-  User,
-  Phone,
   Eye,
-  AlertTriangle,
-  ArrowRight,
-  ExternalLink,
-  Upload,
+  Filter,
+  Image as ImageIcon,
+  MapPin,
+  MoreVertical,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
   Trash2,
-  Image as ImageIcon
+  Upload,
+  User,
+  X,
 } from 'lucide-react';
 
 const SERVICE_CATEGORY_GROUPS = [
   {
     group: 'Essential Utilities',
     options: [
-      { value: 'Water Supply', dept: 'Village Water Dept', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' },
-      { value: 'Sanitation', dept: 'Gram Swachhta Unit', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-      { value: 'Electricity', dept: 'MSEDCL Rural Division', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
-      { value: 'Street Lighting', dept: 'MSEDCL Rural Division', badgeClass: 'bg-yellow-50 text-yellow-800 border-yellow-200' },
-      { value: 'Drainage & Sewerage', dept: 'Gram Swachhta Unit', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' },
+      { value: 'Water Supply', dept: 'Village Water Department' },
+      { value: 'Sanitation', dept: 'Sanitation & Waste Management' },
+      { value: 'Electricity', dept: 'Electricity & Power' },
+      { value: 'Street Lighting', dept: 'Roads & Infrastructure' },
+      { value: 'Drainage & Sewerage', dept: 'Roads & Infrastructure' },
     ],
   },
   {
     group: 'Infrastructure & Agriculture',
     options: [
-      { value: 'Roads & Works', dept: 'PWD Rural Sub-division', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
-      { value: 'Agriculture & Irrigation', dept: 'Agriculture & Irrigation Dept', badgeClass: 'bg-lime-50 text-lime-800 border-lime-200' },
-      { value: 'Public Buildings & Schools', dept: 'PWD Rural Sub-division', badgeClass: 'bg-orange-50 text-orange-800 border-orange-200' },
+      { value: 'Roads & Works', dept: 'Roads & Infrastructure' },
+      { value: 'Agriculture & Irrigation', dept: 'Village Water Department' },
+      { value: 'Public Buildings & Schools', dept: 'Roads & Infrastructure' },
     ],
   },
   {
     group: 'Health, Welfare & Schemes',
     options: [
-      { value: 'Public Health & Clinics', dept: 'Public Health & Schemes', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
-      { value: 'Govt Schemes', dept: 'Public Health & Schemes', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-      { value: 'Ration & PDS', dept: 'Public Health & Schemes', badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
-      { value: 'Pension & Social Welfare', dept: 'Public Health & Schemes', badgeClass: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200' },
+      { value: 'Public Health & Clinics', dept: 'Public Health & Schemes' },
+      { value: 'Govt Schemes', dept: 'Public Health & Schemes' },
+      { value: 'Ration & PDS', dept: 'Public Health & Schemes' },
+      { value: 'Pension & Social Welfare', dept: 'Public Health & Schemes' },
     ],
   },
   {
     group: 'Land, Revenue & Civic Services',
     options: [
-      { value: 'Land & Revenue Records', dept: 'Gram Panchayat Secretariat', badgeClass: 'bg-stone-100 text-stone-800 border-stone-300' },
-      { value: 'Birth / Death Certificates', dept: 'Gram Panchayat Secretariat', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
-      { value: 'Environment & Forestry', dept: 'Agriculture & Irrigation Dept', badgeClass: 'bg-green-50 text-green-800 border-green-200' },
-      { value: 'Animal Husbandry & Veterinary', dept: 'Agriculture & Irrigation Dept', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+      { value: 'Land & Revenue Records', dept: 'Public Health & Schemes' },
+      { value: 'Birth / Death Certificates', dept: 'Public Health & Schemes' },
+      { value: 'Environment & Forestry', dept: 'Sanitation & Waste Management' },
+      { value: 'Animal Husbandry & Veterinary', dept: 'Public Health & Schemes' },
     ],
   },
 ];
 
-const ALL_SERVICE_CATEGORIES = SERVICE_CATEGORY_GROUPS.flatMap((g) => g.options);
+const PRIORITY_BADGE = {
+  URGENT: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/35',
+  HIGH: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/35',
+  MEDIUM: 'bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30',
+  LOW: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+};
+
+const WORKFLOW_STATUSES = [
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'AWAITING_CITIZEN_RESPONSE',
+  'RESOLVED',
+  'REJECTED',
+  'REOPENED',
+  'ESCALATED',
+  'APPEALED',
+  'CLOSED',
+];
 
 export const PanchayatDashboard = () => {
   const [complaints, setComplaints] = useState([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [departments, setDepartments] = useState([]);
+  const [villages, setVillages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
+  const [msgType, setMsgType] = useState('success');
 
+  // Filter & Pagination states
+  const [searchKeyword, setSearchKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [searchKeyword, setSearchKeyword] = useState('');
+  const [villageFilter, setVillageFilter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
+
   const [panelTab, setPanelTab] = useState('triage');
 
-  // Triage Drawer / Modal State
+  // Quick Triage Drawer State
   const [triageComplaint, setTriageComplaint] = useState(null);
   const [triageStatus, setTriageStatus] = useState('UNDER_REVIEW');
   const [triageDeptId, setTriageDeptId] = useState('');
+  const [triagePriority, setTriagePriority] = useState('MEDIUM');
   const [triageRemarks, setTriageRemarks] = useState('');
   const [updating, setUpdating] = useState(false);
 
@@ -103,98 +134,86 @@ export const PanchayatDashboard = () => {
   const [manualImageError, setManualImageError] = useState('');
   const [creating, setCreating] = useState(false);
 
-  // Action Menu Dropdown State (per row)
   const [activeMenuId, setActiveMenuId] = useState(null);
-
-  // Evidence Preview Modal State
   const [previewImage, setPreviewImage] = useState(null);
 
-  const fetchData = async () => {
+  const loadMetadata = useCallback(async () => {
+    const [dRes, vRes] = await Promise.allSettled([
+      api.get('/departments'),
+      adminService.listVillages(),
+    ]);
+    if (dRes.status === 'fulfilled' && Array.isArray(dRes.value?.data)) {
+      setDepartments(dRes.value.data);
+    }
+    if (vRes.status === 'fulfilled' && Array.isArray(vRes.value)) {
+      setVillages(vRes.value);
+    }
+  }, []);
+
+  const fetchComplaints = useCallback(async () => {
+    setLoading(true);
     try {
-      const [cRes, dRes] = await Promise.allSettled([
-        api.get('/complaints'),
-        api.get('/departments')
-      ]);
-
-      if (dRes.status === 'fulfilled' && Array.isArray(dRes.value?.data) && dRes.value.data.length > 0) {
-        setDepartments(dRes.value.data);
-      }
-
-      if (cRes.status === 'fulfilled' && Array.isArray(cRes.value?.data)) {
-        const mapped = cRes.value.data.map((c) => ({
-          ...c,
-          complaint_number: c.complaint_number || `GRV-${c.id}`,
-          title: c.title || 'Untitled Grievance',
-          description: c.description || '',
-          category: c.category || 'Other',
-          location: c.location || 'Not specified',
-          status: c.status || 'SUBMITTED',
-          department_name: c.department_name || 'Unassigned',
-          citizen_name: c.citizen_name || 'Citizen',
-          rag_synced: true,
-          evidence_photos: c.file_path ? [c.file_path] : []
-        }));
-        setComplaints(mapped);
-      }
+      const res = await adminService.listAdminComplaints({
+        q: searchKeyword.trim() || undefined,
+        category: categoryFilter !== 'ALL' ? categoryFilter : undefined,
+        village_id: villageFilter ? Number(villageFilter) : undefined,
+        department_id: deptFilter ? Number(deptFilter) : undefined,
+        priority: priorityFilter !== 'ALL' ? priorityFilter : undefined,
+        status: statusFilter !== 'ALL' ? statusFilter : undefined,
+        date_from: dateFrom || undefined,
+        date_to: dateTo || undefined,
+        sort: sortBy,
+        page,
+        page_size: pageSize,
+      });
+      setComplaints(res.items || []);
+      setTotalCount(res.total ?? 0);
+      setTotalPages(res.total_pages ?? 1);
     } catch (err) {
-      console.error('Failed to fetch live grievances:', err);
+      console.error('Failed to fetch admin complaints:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchKeyword, categoryFilter, villageFilter, deptFilter, priorityFilter, statusFilter, dateFrom, dateTo, sortBy, page]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    loadMetadata();
+  }, [loadMetadata]);
 
-  // Open Triage Drawer
+  useEffect(() => {
+    fetchComplaints();
+  }, [fetchComplaints]);
+
+  const notifyBanner = (text, type = 'success') => {
+    setMsg(text);
+    setMsgType(type);
+  };
+
   const handleOpenTriage = (c) => {
     setTriageComplaint(c);
-    setTriageStatus(c.status);
-    setTriageDeptId(String(c.department_id || departments[0]?.id || '1'));
+    setTriageStatus(c.status || 'UNDER_REVIEW');
+    setTriageDeptId(String(c.department_id || departments[0]?.id || ''));
+    setTriagePriority(c.priority || 'MEDIUM');
     setTriageRemarks('');
     setActiveMenuId(null);
   };
 
-  // Submit Triage Update
   const handleTriageSubmit = async (e) => {
     e.preventDefault();
     if (!triageComplaint) return;
-
     setUpdating(true);
-    setMsg('');
-
     try {
-      const selectedDept = departments.find(d => String(d.id) === String(triageDeptId));
-      const updatedDeptName = selectedDept?.name || triageComplaint.department_name;
-
-      // Propagate validation errors (e.g. mandatory ATR before resolving) cleanly to UI
-      await api.patch(`/complaints/${triageComplaint.complaint_number || triageComplaint.id}`, {
+      await adminService.updateAdminComplaintStatus(triageComplaint.id, {
         status: triageStatus,
-        department_id: triageDeptId ? parseInt(triageDeptId) : null,
-        remarks: triageRemarks || `Status triaged to ${triageStatus} by Panchayat Secretariat.`
+        priority: triagePriority,
+        department_id: triageDeptId ? Number(triageDeptId) : undefined,
+        remarks: triageRemarks || `Status updated to ${triageStatus} by administrator`,
       });
-
-      // Update state
-      setComplaints(prev => prev.map(item => {
-        if (item.complaint_number === triageComplaint.complaint_number) {
-          return {
-            ...item,
-            status: triageStatus,
-            department_id: triageDeptId ? parseInt(triageDeptId) : item.department_id,
-            department_name: updatedDeptName,
-            sla_countdown: triageStatus === 'RESOLVED' ? 'Completed' : item.sla_countdown,
-            sla_status: triageStatus === 'RESOLVED' ? 'completed' : item.sla_status,
-            rag_synced: true
-          };
-        }
-        return item;
-      }));
-
-      setMsg(`Complaint ${triageComplaint.complaint_number} triaged successfully! AI Knowledge Base grounding record updated.`);
+      notifyBanner(`Complaint ${triageComplaint.complaint_number} updated cleanly.`);
       setTriageComplaint(null);
+      fetchComplaints();
     } catch (err) {
-      setMsg(err.response?.data?.detail || 'Update failed.');
+      notifyBanner(err?.response?.data?.detail || 'Update failed.', 'error');
     } finally {
       setUpdating(false);
     }
@@ -228,18 +247,17 @@ export const PanchayatDashboard = () => {
     setManualImageError('');
   };
 
-  // Submit Manual Grievance
   const handleCreateManualGrievance = async (e) => {
     e.preventDefault();
     if (!manualTitle.trim()) return;
-
     setCreating(true);
-    const matchedCategory = ALL_SERVICE_CATEGORIES.find((c) => c.value === manualCategory);
     const fullDescription = [
       manualDescription.trim() || 'Manual desk grievance recorded at Gram Panchayat Helpdesk Counter.',
       manualCitizenName.trim() ? `Walk-in Citizen: ${manualCitizenName.trim()}` : '',
       manualCitizenPhone.trim() ? `Phone: ${manualCitizenPhone.trim()}` : '',
-    ].filter(Boolean).join(' | ');
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
     try {
       const formData = new FormData();
@@ -247,815 +265,600 @@ export const PanchayatDashboard = () => {
       formData.append('category', manualCategory);
       formData.append('description', fullDescription);
       formData.append('location', manualLocation.trim() || 'Not specified');
-      if (manualImageFile) {
-        formData.append('file', manualImageFile);
-      }
+      if (manualImageFile) formData.append('file', manualImageFile);
       const res = await api.post('/complaints', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      const created = res?.data;
-      if (created) {
-        const record = {
-          ...created,
-          department_name: created.department_name && created.department_name !== 'Unassigned'
-            ? created.department_name
-            : (matchedCategory?.dept || 'Unassigned'),
-          citizen_name: manualCitizenName.trim() || created.citizen_name || 'Citizen',
-          citizen_phone: manualCitizenPhone.trim() || '',
-          rag_synced: true,
-          evidence_photos: created.file_path ? [created.file_path] : (manualImagePreview ? [manualImagePreview] : []),
-        };
-        setComplaints(prev => [record, ...prev]);
-        setMsg(`Manual grievance ${created.complaint_number} logged and saved to database!`);
-      }
+      notifyBanner(`Manual grievance ${res.data?.complaint_number || ''} recorded and saved to database.`);
       setLogModalOpen(false);
       setManualTitle('');
+      setManualLocation('');
       setManualDescription('');
       setManualCitizenName('');
       setManualCitizenPhone('');
       clearManualImage();
+      setPage(1);
+      fetchComplaints();
     } catch (apiErr) {
-      setMsg(apiErr.response?.data?.detail || 'Failed to save manual grievance to backend database.');
+      notifyBanner(apiErr.response?.data?.detail || 'Failed to log manual grievance.', 'error');
     } finally {
       setCreating(false);
     }
   };
 
-  // Compute counts for status tabs
-  const counts = useMemo(() => {
-    const all = complaints.length;
-    const underReview = complaints.filter(c => c.status === 'UNDER_REVIEW' || c.status === 'SUBMITTED').length;
-    const inProgress = complaints.filter(c => c.status === 'IN_PROGRESS' || c.status === 'ASSIGNED').length;
-    const resolved = complaints.filter(c => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
-    return { all, underReview, inProgress, resolved };
-  }, [complaints]);
-
-  // Filter complaints
-  const filteredComplaints = useMemo(() => {
-    return complaints.filter(c => {
-      // Status filter
-      let matchesStatus = true;
-      if (statusFilter === 'UNDER_REVIEW') matchesStatus = c.status === 'UNDER_REVIEW' || c.status === 'SUBMITTED';
-      else if (statusFilter === 'IN_PROGRESS') matchesStatus = c.status === 'IN_PROGRESS' || c.status === 'ASSIGNED';
-      else if (statusFilter === 'RESOLVED') matchesStatus = c.status === 'RESOLVED' || c.status === 'CLOSED';
-
-      // Category filter
-      const matchesCategory = categoryFilter === 'ALL' || c.category === categoryFilter;
-
-      // Keyword search
-      const q = searchKeyword.toLowerCase().trim();
-      const matchesSearch = !q ||
-        c.complaint_number.toLowerCase().includes(q) ||
-        c.title.toLowerCase().includes(q) ||
-        c.location.toLowerCase().includes(q) ||
-        (c.citizen_name && c.citizen_name.toLowerCase().includes(q)) ||
-        (c.department_name && c.department_name.toLowerCase().includes(q)) ||
-        (c.assigned_officer && c.assigned_officer.toLowerCase().includes(q));
-
-      return matchesStatus && matchesCategory && matchesSearch;
-    });
-  }, [complaints, statusFilter, categoryFilter, searchKeyword]);
-
-  // Helper for Category Badges
-  const renderCategoryBadge = (category) => {
-    const aliasMap = {
-      'Roads & Infrastructure': 'Roads & Works',
-      Roads: 'Roads & Works',
-      'Electricity & Power': 'Electricity',
-    };
-    const normalized = aliasMap[category] || category;
-    const match = ALL_SERVICE_CATEGORIES.find((c) => c.value === normalized);
-    const badgeClass = match?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200';
-    return (
-      <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold border ${badgeClass}`}>
-        {normalized}
-      </span>
-    );
-  };
-
-  // Helper for Status Pills
-  const renderStatusPill = (status, slaCountdown, slaStatus) => {
-    let pillClass = '';
-    let statusLabel = '';
-
-    if (status === 'RESOLVED' || status === 'CLOSED') {
-      pillClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
-      statusLabel = 'Resolved';
-    } else if (status === 'IN_PROGRESS' || status === 'ASSIGNED') {
-      pillClass = 'bg-blue-50 text-blue-800 border-blue-200';
-      statusLabel = 'In Progress';
-    } else {
-      pillClass = 'bg-amber-50 text-amber-800 border-amber-200';
-      statusLabel = 'Under Review';
-    }
-
-    return (
-      <div className="space-y-1">
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${pillClass}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${status === 'RESOLVED' ? 'bg-emerald-600' : status === 'IN_PROGRESS' ? 'bg-blue-600' : 'bg-amber-600'
-            }`} />
-          {statusLabel}
-        </span>
-        {slaCountdown && (
-          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-            <Clock className="w-3 h-3 text-slate-400" />
-            <span className={slaStatus === 'urgent' ? 'text-amber-700 font-bold' : slaStatus === 'completed' ? 'text-emerald-700' : 'text-slate-600'}>
-              {slaCountdown}
-            </span>
-          </div>
-        )}
-      </div>
-    );
+  const resetFilters = () => {
+    setSearchKeyword('');
+    setStatusFilter('ALL');
+    setCategoryFilter('ALL');
+    setVillageFilter('');
+    setDeptFilter('');
+    setPriorityFilter('ALL');
+    setDateFrom('');
+    setDateTo('');
+    setSortBy('newest');
+    setPage(1);
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto py-2">
-
-      {/* ─── Top Context Header Banner ────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-6 sm:px-8 py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
+    <div className="space-y-6 max-w-[1440px] mx-auto py-1">
+      {/* Top Context Header Banner */}
+      <div className="navy-command-surface rounded-3xl px-6 sm:px-8 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <span className="text-xs uppercase font-extrabold tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-              Panchayat Operations
-            </span>
-            <span className="text-xs text-slate-500 font-medium">
-              {complaints[0]?.village_name ? `${complaints[0].village_name} • Operations Portal` : 'Operations Portal'}
+            <span className="text-[10.5px] uppercase font-extrabold tracking-wider text-cyan-300 bg-cyan-500/15 px-3 py-0.5 rounded-full border border-cyan-400/30">
+              Grievance Operations Workspace
             </span>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Grievance Triage & Department Allocation
+          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            Complaint Management &amp; Administrative Triage
           </h1>
-          <p className="text-xs text-slate-600 max-w-2xl">
-            Review incoming civic complaints, inspect evidence attachments, route to village departments, and synchronize verified status with the AI Knowledge Base.
+          <p className="text-xs text-slate-300 max-w-2xl">
+            Search, filter, sort, assign officers, transfer departments, validate transitions, and audit complete status histories.
           </p>
         </div>
 
-        {/* Quick Summary Pill Stats & Mode Switcher */}
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="inline-flex rounded-xl border border-white/15 bg-white/10 p-1">
             <button
               type="button"
               onClick={() => setPanelTab('triage')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                panelTab === 'triage' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                panelTab === 'triage' ? 'bg-cyan-500 text-slate-950' : 'text-slate-200 hover:text-white'
               }`}
             >
-              Triage Queue
+              Complaints Queue ({totalCount})
             </button>
             <button
               type="button"
               onClick={() => setPanelTab('moderation')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                panelTab === 'moderation' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                panelTab === 'moderation' ? 'bg-cyan-500 text-slate-950' : 'text-slate-200 hover:text-white'
               }`}
             >
               Screening &amp; Channels
             </button>
           </div>
-          <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-center">
-            <span className="block text-lg font-black text-slate-900">{complaints.length}</span>
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Cases</span>
-          </div>
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2 text-center">
-            <span className="block text-lg font-black text-emerald-800">
-              {complaints.length > 0 ? `${Math.round((complaints.filter(c => c.rag_synced).length / complaints.length) * 100)}%` : '0%'}
-            </span>
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">DB Synced</span>
-          </div>
+          <Button variant="teal" size="sm" onClick={() => setLogModalOpen(true)}>
+            <Plus className="w-4 h-4" /> Log Manual Grievance
+          </Button>
         </div>
       </div>
 
       {panelTab === 'moderation' ? (
-        <ModerationChannelsPanel onIntakeCreated={fetchData} />
+        <ModerationChannelsPanel onIntakeCreated={fetchComplaints} />
       ) : (
         <>
+          {msg && (
+            <div
+              className={`p-4 rounded-2xl border text-xs flex items-center justify-between gap-3 shadow-xs ${
+                msgType === 'error'
+                  ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-900 dark:text-rose-200'
+                  : 'bg-teal-50 dark:bg-teal-500/15 border-teal-200 dark:border-teal-500/35 text-teal-900 dark:text-teal-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {msgType === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                <span className="font-semibold">{msg}</span>
+              </div>
+              <button onClick={() => setMsg('')} className="p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-      {/* Success Notification */}
-      {msg && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-3 shadow-xs animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="font-semibold">{msg}</span>
+          {/* Advanced Multi-Filter Bar */}
+          <div className="gis-card p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="relative sm:col-span-2">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchKeyword}
+                  onChange={(e) => {
+                    setSearchKeyword(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search by Complaint ID, Citizen Name, or Subject..."
+                  className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E244D] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                />
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by status"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E244D] px-3 py-2.5 font-semibold"
+              >
+                <option value="ALL">All Statuses</option>
+                {WORKFLOW_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={priorityFilter}
+                onChange={(e) => {
+                  setPriorityFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by priority"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E244D] px-3 py-2.5 font-semibold"
+              >
+                <option value="ALL">All Priorities</option>
+                <option value="URGENT">Urgent</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
+              <select
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by category"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+              >
+                <option value="ALL">All Categories</option>
+                {SERVICE_CATEGORY_GROUPS.map((grp) => (
+                  <optgroup key={grp.group} label={grp.group}>
+                    {grp.options.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.value}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+
+              <select
+                value={deptFilter}
+                onChange={(e) => {
+                  setDeptFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by department"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+              >
+                <option value="">All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={villageFilter}
+                onChange={(e) => {
+                  setVillageFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by village"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+              >
+                <option value="">All Villages</option>
+                {villages.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setPage(1);
+                }}
+                title="Submitted From Date"
+                aria-label="Submitted from date"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+              />
+
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setPage(1);
+                }}
+                title="Submitted To Date"
+                aria-label="Submitted to date"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+              />
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Sort complaints"
+                  className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2 font-semibold"
+                >
+                  <option value="newest">Sort: Newest</option>
+                  <option value="oldest">Sort: Oldest</option>
+                  <option value="priority">Sort: Priority</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  title="Reset Filters"
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold cursor-pointer"
+                >
+                  <Filter className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
-          <button
-            onClick={() => setMsg('')}
-            className="text-emerald-700 hover:text-emerald-900 font-bold p-1 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+
+          {/* 11-Column Paginated Complaint Management Table */}
+          <div className="gis-card overflow-hidden">
+            {loading ? (
+              <div className="p-12 text-center text-xs text-slate-500 space-y-2">
+                <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#22B8CF]" />
+                <p>Loading filtered complaint records...</p>
+              </div>
+            ) : complaints.length === 0 ? (
+              <div className="p-12 text-center text-xs text-slate-500 space-y-2">
+                <AlertCircle className="w-8 h-8 text-slate-400 mx-auto" />
+                <p className="font-bold text-slate-800 dark:text-white">No complaints match your current filters</p>
+                <button onClick={resetFilters} className="text-[#4338CA] dark:text-[#22B8CF] font-bold hover:underline cursor-pointer">
+                  Clear all filters
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs min-w-[1180px]">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-[#1E244D]/75 border-b border-slate-200 dark:border-slate-700 text-[10.5px] font-extrabold text-slate-500 dark:text-slate-300 uppercase tracking-wider">
+                      <th className="py-3.5 px-4">Complaint ID</th>
+                      <th className="py-3.5 px-3">Citizen Name</th>
+                      <th className="py-3.5 px-3">Subject</th>
+                      <th className="py-3.5 px-3">Category</th>
+                      <th className="py-3.5 px-3">Village / Location</th>
+                      <th className="py-3.5 px-3">Department</th>
+                      <th className="py-3.5 px-3">Priority</th>
+                      <th className="py-3.5 px-3">Assigned Officer</th>
+                      <th className="py-3.5 px-3">Submitted</th>
+                      <th className="py-3.5 px-3">Current Status</th>
+                      <th className="py-3.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {complaints.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50/90 dark:hover:bg-[#1E244D]/45 transition">
+                        <td className="py-3.5 px-4 align-top">
+                          <Link
+                            to={`/admin/complaints/${c.id}`}
+                            className="font-mono font-extrabold text-[#4338CA] dark:text-[#22B8CF] hover:underline whitespace-nowrap"
+                          >
+                            {c.complaint_number}
+                          </Link>
+                          {c.file_path && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage(c.file_path)}
+                              className="mt-1 flex items-center gap-1 text-[10px] text-slate-500 hover:text-cyan-600 cursor-pointer"
+                            >
+                              <Camera className="w-3 h-3" /> Attachment
+                            </button>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3 align-top font-semibold text-slate-800 dark:text-slate-200">
+                          {c.citizen_name || 'Citizen'}
+                        </td>
+                        <td className="py-3.5 px-3 align-top max-w-[230px]">
+                          <Link
+                            to={`/admin/complaints/${c.id}`}
+                            className="font-bold text-slate-900 dark:text-white hover:text-[#4338CA] dark:hover:text-[#22B8CF] line-clamp-2"
+                          >
+                            {c.title}
+                          </Link>
+                        </td>
+                        <td className="py-3.5 px-3 align-top">
+                          <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-[11px]">
+                            {c.category}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3 align-top text-slate-700 dark:text-slate-300 max-w-[160px]">
+                          <div className="flex items-start gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#22B8CF] shrink-0 mt-0.5" />
+                            <span className="truncate">{c.location || c.village_name}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3 align-top font-medium text-slate-800 dark:text-slate-200">
+                          {c.department_name || 'Unassigned'}
+                        </td>
+                        <td className="py-3.5 px-3 align-top">
+                          <span className={`inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${PRIORITY_BADGE[c.priority] || PRIORITY_BADGE.MEDIUM}`}>
+                            {c.priority}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3 align-top text-slate-700 dark:text-slate-300">
+                          <div className="flex items-center gap-1">
+                            <User className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span>{c.assigned_officer_name || 'Unassigned'}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3 align-top whitespace-nowrap text-slate-500 dark:text-slate-400">
+                          {c.created_at ? new Date(c.created_at).toLocaleDateString() : '—'}
+                        </td>
+                        <td className="py-3.5 px-3 align-top">
+                          <div className="space-y-1">
+                            <StatusBadge status={c.status} />
+                            {c.is_overdue && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-600 dark:text-rose-400">
+                                <AlertTriangle className="w-3 h-3" /> Overdue SLA
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 align-top text-right">
+                          <div className="flex items-center justify-end gap-1.5 relative">
+                            <Link
+                              to={`/admin/complaints/${c.id}`}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-[11px] transition"
+                            >
+                              Manage
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTriage(c)}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                            >
+                              Quick
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveMenuId(activeMenuId === c.id ? null : c.id)}
+                              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              aria-label="More complaint actions"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                            {activeMenuId === c.id && (
+                              <div className="absolute right-0 top-9 z-30 w-44 bg-white dark:bg-[#171B3A] rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 py-1 text-left text-xs">
+                                <Link
+                                  to={`/track?id=${encodeURIComponent(c.complaint_number)}`}
+                                  className="block px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                  onClick={() => setActiveMenuId(null)}
+                                >
+                                  Open Timeline Tracker
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(c.complaint_number);
+                                    notifyBanner(`Copied ${c.complaint_number} to clipboard.`);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="w-full text-left px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  Copy Complaint ID
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Pagination Footer */}
+            <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 font-medium">
+                Showing page <strong>{page}</strong> of <strong>{totalPages}</strong> ({totalCount} total records)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 disabled:opacity-40 font-bold cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 disabled:opacity-40 font-bold cursor-pointer"
+                >
+                  Next <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
       )}
 
-      {/* ─── Filter & Action Bar ───────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-4">
-
-        {/* Top: Status Filter Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              id="filter-tab-all"
-              onClick={() => setStatusFilter('ALL')}
-              className={`px-3.5 py-1.5 rounded-full text-xs transition-all flex items-center gap-1.5 cursor-pointer ${statusFilter === 'ALL'
-                ? 'bg-blue-700 text-white font-bold shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 font-semibold'
-                }`}
-            >
-              <span>All Complaints</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'ALL' ? 'bg-blue-800 text-white' : 'bg-slate-200 text-slate-700'
-                }`}>
-                {counts.all}
-              </span>
-            </button>
-
-            <button
-              id="filter-tab-under-review"
-              onClick={() => setStatusFilter('UNDER_REVIEW')}
-              className={`px-3.5 py-1.5 rounded-full text-xs transition-all flex items-center gap-1.5 cursor-pointer ${statusFilter === 'UNDER_REVIEW'
-                ? 'bg-amber-600 text-white font-bold shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 font-semibold'
-                }`}
-            >
-              <span>Under Review</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'UNDER_REVIEW' ? 'bg-amber-700 text-white' : 'bg-amber-100 text-amber-800'
-                }`}>
-                {counts.underReview}
-              </span>
-            </button>
-
-            <button
-              id="filter-tab-in-progress"
-              onClick={() => setStatusFilter('IN_PROGRESS')}
-              className={`px-3.5 py-1.5 rounded-full text-xs transition-all flex items-center gap-1.5 cursor-pointer ${statusFilter === 'IN_PROGRESS'
-                ? 'bg-blue-600 text-white font-bold shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 font-semibold'
-                }`}
-            >
-              <span>In Progress</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'IN_PROGRESS' ? 'bg-blue-700 text-white' : 'bg-blue-100 text-blue-800'
-                }`}>
-                {counts.inProgress}
-              </span>
-            </button>
-
-            <button
-              id="filter-tab-resolved"
-              onClick={() => setStatusFilter('RESOLVED')}
-              className={`px-3.5 py-1.5 rounded-full text-xs transition-all flex items-center gap-1.5 cursor-pointer ${statusFilter === 'RESOLVED'
-                ? 'bg-emerald-700 text-white font-bold shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 font-semibold'
-                }`}
-            >
-              <span>Resolved</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'RESOLVED' ? 'bg-emerald-800 text-white' : 'bg-emerald-100 text-emerald-800'
-                }`}>
-                {counts.resolved}
-              </span>
-            </button>
-          </div>
-
-          {/* Secondary Action: + Log Manual Grievance */}
-          <button
-            id="log-manual-grievance-btn"
-            onClick={() => setLogModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
-            <span>+ Log Manual Grievance</span>
-          </button>
-        </div>
-
-        {/* Bottom: Search Input + Category Dropdown */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="relative w-full sm:w-96">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="complaints-search-input"
-              type="text"
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-              placeholder="Search by ID, citizen name, ward, or keyword..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
-            />
-            {searchKeyword && (
-              <button
-                onClick={() => setSearchKeyword('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer"
-              >
-                ×
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-              <Filter className="w-3.5 h-3.5 text-slate-400" />
-              <span>Category:</span>
-            </div>
-            <select
-              id="category-filter-select"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600 transition cursor-pointer"
-            >
-              <option value="ALL">All Categories</option>
-              {SERVICE_CATEGORY_GROUPS.map((grp) => (
-                <optgroup key={grp.group} label={grp.group}>
-                  {grp.options.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.value}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-        </div>
-
-      </div>
-
-      {/* ─── Responsive Complaints Table Container ────────────────── */}
-      <div className="w-full overflow-hidden bg-white rounded-2xl border border-slate-200/80 shadow-xs">
-
-        {/* Table Subheader */}
-        <div className="p-4 sm:px-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-slate-900">
-              Complaint Records ({filteredComplaints.length})
-            </h2>
-            <span className="text-[11px] font-medium text-slate-500">
-              Showing active operational queue
-            </span>
-          </div>
-          <span className="text-xs text-slate-500">
-            Click <strong>Triage</strong> to view evidence, reassign department, or commit resolution remarks
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="p-12 text-center text-xs text-slate-500 space-y-2">
-            <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p>Loading grievance records and Qdrant grounding status...</p>
-          </div>
-        ) : filteredComplaints.length === 0 ? (
-          <div className="p-12 text-center text-xs text-slate-500 space-y-2">
-            <AlertCircle className="w-8 h-8 text-slate-300 mx-auto" />
-            <p className="font-semibold text-slate-700">No complaints found matching the selected filters.</p>
-            <p className="text-[11px]">Try clearing search keywords or switching status tabs.</p>
-          </div>
-        ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs min-w-[1050px]">
-              <thead>
-                <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-4 w-36">ID</th>
-                  <th className="py-3.5 px-4 w-72">GRIEVANCE & EVIDENCE</th>
-                  <th className="py-3.5 px-4 w-44">WARD / LOCATION</th>
-                  <th className="py-3.5 px-4 w-32">CATEGORY</th>
-                  <th className="py-3.5 px-4 w-44">DEPT & OFFICER</th>
-                  <th className="py-3.5 px-4 w-32">SLA / STATUS</th>
-                  <th className="py-3.5 px-4 w-44">RAG SYNC</th>
-                  <th className="py-3.5 px-4 text-right w-28">ACTION</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredComplaints.map((c) => (
-                  <tr
-                    key={c.id}
-                    className="hover:bg-slate-50/80 transition-colors group"
-                  >
-                    {/* 1. ID Column: Styled on single line with font-mono text-xs font-semibold text-blue-700 */}
-                    <td className="py-4 px-4 align-top">
-                      <span className="font-mono text-xs font-semibold text-blue-700 whitespace-nowrap bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200/70 inline-block shadow-2xs">
-                        {c.complaint_number}
-                      </span>
-                      <div className="text-[10px] text-slate-400 font-mono mt-1">
-                        {c.created_at ? new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
-                      </div>
-                    </td>
-
-                    {/* 2. Grievance & Evidence Column */}
-                    <td className="py-4 px-4 align-top">
-                      <div className="space-y-1.5 max-w-sm">
-                        <div className="text-sm font-semibold text-slate-900 leading-snug">
-                          {c.title}
-                        </div>
-
-                        {/* Evidence attachment preview chip + Citizen line */}
-                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                          {c.evidence_photos && c.evidence_photos.length > 0 ? (
-                            <button
-                              onClick={() => setPreviewImage(c.evidence_photos[0])}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-[11px] border border-slate-200 transition cursor-pointer"
-                              title="Click to preview evidence"
-                            >
-                              <Camera className="w-3 h-3 text-slate-500" />
-                              <span>📷 {c.evidence_photos.length} Photo{c.evidence_photos.length > 1 ? 's' : ''}</span>
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic">No attachments</span>
-                          )}
-
-                          {c.citizen_name && (
-                            <span className="text-[11px] text-slate-500 font-medium">
-                              By {c.citizen_name}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* 3. Ward / Location Column */}
-                    <td className="py-4 px-4 align-top">
-                      <div className="space-y-1">
-                        <div className="font-medium text-slate-900 text-xs flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                          <span>{c.location}</span>
-                        </div>
-                        {c.landmark && (
-                          <div className="text-[11px] text-slate-500 pl-4 leading-tight">
-                            {c.landmark}
-                          </div>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* 4. Category Column */}
-                    <td className="py-4 px-4 align-top">
-                      {renderCategoryBadge(c.category)}
-                    </td>
-
-                    {/* 5. Department & Officer */}
-                    <td className="py-4 px-4 align-top">
-                      <div className="space-y-1">
-                        <div className="font-medium text-slate-900 text-xs">
-                          {c.department_name || (
-                            <span className="text-amber-700 font-semibold italic">Unassigned</span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <User className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span>{c.assigned_officer || (c.department_name && c.department_name !== 'Unassigned' ? 'Department Queue' : 'Not assigned')}</span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* 6. Status & SLA */}
-                    <td className="py-4 px-4 align-top">
-                      {renderStatusPill(c.status, c.sla_countdown, c.sla_status)}
-                    </td>
-
-                    {/* 7. RAG Sync Column: Soft green indicator */}
-                    <td className="py-4 px-4 align-top">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span>● Synced to Knowledge Base</span>
-                      </span>
-                      <div className="text-[10px] text-slate-400 font-mono mt-1 pl-1">
-                        Qdrant index verified
-                      </div>
-                    </td>
-
-                    {/* 8. Action Column: Primary Triage + 3-dot Menu */}
-                    <td className="py-4 px-4 text-right align-top">
-                      <div className="flex items-center justify-end gap-1.5 relative">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenTriage(c)}
-                          className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold text-xs transition shadow-xs flex items-center gap-1 cursor-pointer"
-                        >
-                          <span>Triage</span>
-                        </button>
-
-                        {/* 3-dot menu button */}
-                        <div className="relative">
-                          <button
-                            type="button"
-                            onClick={() => setActiveMenuId(activeMenuId === c.id ? null : c.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                            title="More actions"
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
-
-                          {/* Dropdown Menu */}
-                          {activeMenuId === c.id && (
-                            <div className="absolute right-0 top-8 z-30 w-44 bg-white rounded-xl shadow-lg border border-slate-200 py-1 text-left text-xs text-slate-700 animate-in fade-in">
-                              <button
-                                onClick={() => {
-                                  handleOpenTriage(c);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                              >
-                                <Eye className="w-3.5 h-3.5 text-slate-400" />
-                                <span>Inspect Evidence</span>
-                              </button>
-                              <button
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(c.complaint_number);
-                                  setMsg(`Copied ${c.complaint_number} to clipboard!`);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                              >
-                                <FileText className="w-3.5 h-3.5 text-slate-400" />
-                                <span>Copy ID</span>
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setMsg(`Status for ${c.complaint_number} dispatched to citizen SMS.`);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-blue-700 font-medium cursor-pointer"
-                              >
-                                <Phone className="w-3.5 h-3.5 text-blue-500" />
-                                <span>Notify Citizen</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                      </div>
-                    </td>
-
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-      </div>
-
-      {/* ─── Triage Slide-over Modal / Drawer ──────────────────────── */}
+      {/* Quick Triage Slide-over Drawer */}
       {triageComplaint && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs transition-opacity animate-in fade-in">
-          <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between border-l border-slate-200 animate-in slide-in-from-right duration-200">
-
-            {/* Drawer Header */}
-            <div className="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
+          <div className="w-full max-w-xl bg-white dark:bg-[#171B3A] h-full shadow-2xl flex flex-col justify-between border-l border-slate-200 dark:border-slate-700">
+            <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-200">
+                  <span className="font-mono text-xs font-bold text-[#4338CA] dark:text-[#22B8CF]">
                     {triageComplaint.complaint_number}
                   </span>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
-                    {triageComplaint.category}
-                  </span>
-                  {triageComplaint.id && (
-                    <Link
-                      to={`/admin/complaints/${triageComplaint.id}`}
-                      className="text-xs font-bold text-[#0047BA] hover:underline inline-flex items-center gap-1"
-                    >
-                      Full Workspace &amp; ATR →
-                    </Link>
-                  )}
+                  <StatusBadge status={triageComplaint.status} />
+                  <Link
+                    to={`/admin/complaints/${triageComplaint.id}`}
+                    className="text-xs font-bold text-[#22B8CF] hover:underline"
+                  >
+                    Open Full Workspace →
+                  </Link>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 leading-snug">
-                  Triage Grievance & Reassign
-                </h3>
+                <h3 className="text-lg font-bold">Quick Triage &amp; Assignment</h3>
               </div>
-              <button
-                onClick={() => setTriageComplaint(null)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-              >
+              <button onClick={() => setTriageComplaint(null)} className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Drawer Scrollable Content */}
             <div className="p-6 overflow-y-auto space-y-5 text-xs flex-1">
-
-              {/* Section 1: Citizen Grievance & Evidence */}
-              <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3">
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                    Citizen Complaint Statement
-                  </span>
-                  <h4 className="font-bold text-slate-900 text-sm mt-0.5">
-                    {triageComplaint.title}
-                  </h4>
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1E244D]/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                <h4 className="font-bold text-sm">{triageComplaint.title}</h4>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{triageComplaint.description}</p>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Citizen: {triageComplaint.citizen_name} · Location: {triageComplaint.location}
                 </div>
-
-                <p className="text-slate-700 leading-relaxed bg-white p-3 rounded-lg border border-slate-200/80">
-                  {triageComplaint.description}
-                </p>
-
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1">
-                  <div>
-                    <span className="font-bold text-slate-500">Citizen: </span>
-                    <span className="text-slate-800">{triageComplaint.citizen_name || 'Citizen'}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500">Contact: </span>
-                    <span className="text-slate-800">{triageComplaint.citizen_phone || 'Not provided'}</span>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="font-bold text-slate-500">Location: </span>
-                    <span className="text-slate-800">
-                      {triageComplaint.location || 'Not specified'}
-                      {triageComplaint.landmark ? ` (${triageComplaint.landmark})` : ''}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Evidence Photo Preview */}
-                {triageComplaint.evidence_photos && triageComplaint.evidence_photos.length > 0 && (
-                  <div className="space-y-1.5 pt-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                      <Camera className="w-3.5 h-3.5 text-slate-400" />
-                      Uploaded Field Evidence ({triageComplaint.evidence_photos.length} item)
-                    </span>
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {triageComplaint.evidence_photos.map((photo, i) => (
-                        <div
-                          key={i}
-                          onClick={() => setPreviewImage(photo)}
-                          className="relative w-32 h-20 rounded-lg overflow-hidden border border-slate-300 shadow-xs cursor-pointer group shrink-0"
-                        >
-                          <img
-                            src={photo}
-                            alt={`Evidence ${i + 1}`}
-                            className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
-                          />
-                          <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition">
-                            View Evidence
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
 
-              {/* Section 2: AI Knowledge Base Grounding Notice */}
-              <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-emerald-950 space-y-1">
-                <div className="flex items-center gap-2 font-bold text-xs text-emerald-800">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>AI Grounding Synchronization Notice</span>
-                </div>
-                <p className="text-[11px] text-emerald-800/90 leading-relaxed">
-                  This grievance record is actively indexed in the Qdrant vector database. Reassigning the handling department or updating resolution remarks will trigger an automated cross-encoder re-indexing cycle so the citizen AI Assistant provides 100% faithful status.
+              <div className="p-3.5 rounded-xl bg-teal-50/70 dark:bg-teal-500/10 border border-teal-200 dark:border-teal-500/30 flex items-start gap-2">
+                <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-300 shrink-0 mt-0.5" />
+                <p className="text-[11px] text-teal-900 dark:text-teal-200">
+                  Changes committed here update status history, audit logs, and citizen tracking immediately.
                 </p>
               </div>
 
-              {/* Section 3: Triage Form */}
               <form id="triage-form" onSubmit={handleTriageSubmit} className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="font-bold block">Department</label>
+                    <select
+                      value={triageDeptId}
+                      onChange={(e) => setTriageDeptId(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+                    >
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold block">Priority</label>
+                    <select
+                      value={triagePriority}
+                      onChange={(e) => setTriagePriority(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+                    >
+                      <option value="LOW">LOW</option>
+                      <option value="MEDIUM">MEDIUM</option>
+                      <option value="HIGH">HIGH</option>
+                      <option value="URGENT">URGENT</option>
+                    </select>
+                  </div>
+                </div>
 
-                {/* Department Reassignment Dropdown */}
-                <div className="space-y-1.5">
-                  <label className="font-bold text-slate-800 text-xs block">
-                    Handling Department Reassignment
-                  </label>
+                <div className="space-y-1">
+                  <label className="font-bold block">Workflow Status</label>
                   <select
-                    id="triage-dept-select"
-                    value={triageDeptId}
-                    onChange={(e) => setTriageDeptId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600 transition cursor-pointer"
+                    value={triageStatus}
+                    onChange={(e) => setTriageStatus(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
                   >
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
+                    {WORKFLOW_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st.replace(/_/g, ' ')}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Status Change Radio Buttons */}
-                <div className="space-y-2">
-                  <label className="font-bold text-slate-800 text-xs block">
-                    Status Change
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { val: 'UNDER_REVIEW', label: 'Under Review', color: 'amber' },
-                      { val: 'IN_PROGRESS', label: 'In Progress', color: 'blue' },
-                      { val: 'AWAITING_CITIZEN_RESPONSE', label: 'Awaiting Citizen', color: 'purple' },
-                      { val: 'RESOLVED', label: 'Resolved (Requires ATR)', color: 'emerald' }
-                    ].map(st => (
-                      <label
-                        key={st.val}
-                        className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition text-center ${triageStatus === st.val
-                          ? st.color === 'emerald'
-                            ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-bold ring-1 ring-emerald-400'
-                            : st.color === 'blue'
-                              ? 'bg-blue-50 border-blue-400 text-blue-900 font-bold ring-1 ring-blue-400'
-                              : 'bg-amber-50 border-amber-400 text-amber-900 font-bold ring-1 ring-amber-400'
-                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                          }`}
-                      >
-                        <input
-                          type="radio"
-                          name="triage_status"
-                          value={st.val}
-                          checked={triageStatus === st.val}
-                          onChange={(e) => setTriageStatus(e.target.value)}
-                          className="sr-only"
-                        />
-                        <span className="text-xs">{st.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Official Resolution Remarks */}
-                <div className="space-y-1.5">
-                  <label className="font-bold text-slate-800 text-xs flex items-center justify-between">
-                    <span>Official Resolution Remarks (Updates AI Grounding Record)</span>
-                    <span className="text-[10px] text-slate-400 font-normal">Indexed by Qdrant</span>
-                  </label>
+                <div className="space-y-1">
+                  <label className="font-bold block">Official Remarks</label>
                   <textarea
-                    id="triage-remarks-input"
                     rows={4}
                     value={triageRemarks}
                     onChange={(e) => setTriageRemarks(e.target.value)}
-                    placeholder="Enter resolution remarks or field inspection notes..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                    placeholder="Enter inspection findings or assignment instructions..."
+                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D] p-3"
                   />
-                  <p className="text-[10px] text-slate-500">
-                    These official notes will be quoted verbatim when citizens query the AI Assistant about this complaint ID.
-                  </p>
                 </div>
-
               </form>
-
             </div>
 
-            {/* Drawer Footer Actions */}
-            <div className="p-4 sm:px-6 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setTriageComplaint(null)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs hover:bg-slate-100 transition cursor-pointer"
-              >
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
+              <Button variant="secondary" size="sm" onClick={() => setTriageComplaint(null)}>
                 Cancel
-              </button>
-              <button
-                type="submit"
-                form="triage-form"
-                disabled={updating}
-                className="px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs transition shadow-xs flex items-center gap-2 cursor-pointer"
-              >
-                {updating ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Synchronizing Qdrant...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Commit Status & Update Grounding</span>
-                  </>
-                )}
-              </button>
+              </Button>
+              <Button type="submit" form="triage-form" variant="primary" size="sm" disabled={updating}>
+                {updating ? 'Saving...' : 'Commit Triage Update'}
+              </Button>
             </div>
-
           </div>
         </div>
       )}
 
-      {/* ─── Log Manual Grievance Modal ───────────────────────────── */}
+      {/* Manual Grievance Modal */}
       {logModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs transition-opacity animate-in fade-in">
-          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-2xl animate-in zoom-in-95 duration-150">
-
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50 sticky top-0 z-10">
-              <div className="space-y-0.5">
-                <span className="text-[10px] uppercase font-extrabold tracking-wider text-blue-700">
-                  Walk-in Citizen Desk
-                </span>
-                <h3 className="text-base font-bold text-slate-900">
-                  Log Manual Grievance
-                </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-[#171B3A] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl">
+            <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] uppercase font-extrabold tracking-wider text-[#22B8CF]">Walk-in Citizen Desk</span>
+                <h3 className="text-base font-bold">Log Manual Grievance</h3>
               </div>
               <button
                 type="button"
-                onClick={() => { clearManualImage(); setLogModalOpen(false); }}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                onClick={() => {
+                  clearManualImage();
+                  setLogModalOpen(false);
+                }}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateManualGrievance} className="p-6 space-y-4 text-xs">
-
               <div className="space-y-1">
-                <label className="font-bold text-slate-800 block">Complaint Title *</label>
+                <label className="font-bold block">Complaint Title *</label>
                 <input
                   type="text"
                   required
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
                   placeholder="Enter concise grievance title"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D]"
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-800 block">Service Category</label>
+                  <label className="font-bold block">Category</label>
                   <select
                     value={manualCategory}
                     onChange={(e) => setManualCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 transition cursor-pointer"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D]"
                   >
                     {SERVICE_CATEGORY_GROUPS.map((grp) => (
                       <optgroup key={grp.group} label={grp.group}>
@@ -1068,196 +871,84 @@ export const PanchayatDashboard = () => {
                     ))}
                   </select>
                 </div>
-
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-800 block">Ward / Location</label>
+                  <label className="font-bold block">Ward / Location</label>
                   <input
                     type="text"
                     value={manualLocation}
                     onChange={(e) => setManualLocation(e.target.value)}
-                    placeholder="Enter ward, street, or landmark"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                    placeholder="e.g., Ward 3, North Market"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D]"
                   />
                 </div>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-800 block">Citizen Full Name</label>
-                  <input
-                    type="text"
-                    value={manualCitizenName}
-                    onChange={(e) => setManualCitizenName(e.target.value)}
-                    placeholder="Enter citizen full name"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-800 block">Citizen Phone Number</label>
-                  <input
-                    type="text"
-                    value={manualCitizenPhone}
-                    onChange={(e) => setManualCitizenPhone(e.target.value)}
-                    placeholder="Enter citizen phone number"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold text-slate-800 block">Grievance Description</label>
-                <textarea
-                  rows={3}
-                  value={manualDescription}
-                  onChange={(e) => setManualDescription(e.target.value)}
-                  placeholder="Provide detailed problem statement, landmark, and severity..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                <input
+                  type="text"
+                  value={manualCitizenName}
+                  onChange={(e) => setManualCitizenName(e.target.value)}
+                  placeholder="Citizen name (optional)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D]"
+                />
+                <input
+                  type="text"
+                  value={manualCitizenPhone}
+                  onChange={(e) => setManualCitizenPhone(e.target.value)}
+                  placeholder="Citizen phone (optional)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D]"
                 />
               </div>
-
-              {/* Image Uploading Section */}
-              <div className="space-y-1.5">
-                <label className="font-bold text-slate-800 block">
-                  Upload Evidence Image <span className="font-normal text-slate-400">(Optional · PNG, JPG, WEBP up to 10 MB)</span>
-                </label>
-
-                {manualImagePreview ? (
-                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-blue-200 bg-blue-50/60">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={manualImagePreview}
-                        alt="Uploaded grievance evidence"
-                        className="w-14 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-800 truncate">
-                          {manualImageFile?.name || 'Evidence Image'}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {manualImageFile ? `${(manualImageFile.size / 1024).toFixed(1)} KB` : 'Ready to upload'}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={clearManualImage}
-                      className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
-                      title="Remove image"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <label
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const dropped = e.dataTransfer?.files?.[0];
-                      if (dropped) handleManualImageChange(dropped);
-                    }}
-                    className="flex flex-col items-center justify-center gap-1.5 px-4 py-4 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 hover:border-blue-500 hover:bg-blue-50/40 transition cursor-pointer text-center"
-                  >
-                    <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center">
-                      <Upload className="w-4 h-4" />
-                    </div>
-                    <span className="font-semibold text-slate-700">
-                      Click to upload photo or drag and drop
-                    </span>
-                    <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                      <ImageIcon className="w-3 h-3" /> Attach site photo from walk-in citizen or inspection
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/jpg,image/webp"
-                      className="hidden"
-                      onChange={(e) => handleManualImageChange(e.target.files?.[0])}
-                    />
-                  </label>
-                )}
-
-                {manualImageError && (
-                  <p className="text-[11px] font-semibold text-rose-600">{manualImageError}</p>
-                )}
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => { clearManualImage(); setLogModalOpen(false); }}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs transition shadow-xs flex items-center gap-2 cursor-pointer"
-                >
-                  {creating ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Recording...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Log & Sync to Qdrant</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-            </form>
-
-          </div>
-        </div>
-      )}
-
-      {/* ─── Evidence Photo Modal ─────────────────────────────────── */}
-      {previewImage && (
-        <div
-          onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs transition-opacity animate-in fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl overflow-hidden max-w-2xl w-full border border-slate-200 shadow-2xl animate-in zoom-in-95 duration-150"
-          >
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                <Camera className="w-4 h-4 text-slate-500" />
-                Citizen Uploaded Evidence Photo
-              </span>
-              <button
-                onClick={() => setPreviewImage(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 bg-slate-100 flex items-center justify-center max-h-[70vh] overflow-hidden">
-              <img
-                src={previewImage}
-                alt="Evidence Preview"
-                className="max-h-[65vh] w-auto object-contain rounded-lg shadow-md"
+              <textarea
+                rows={3}
+                value={manualDescription}
+                onChange={(e) => setManualDescription(e.target.value)}
+                placeholder="Describe grievance scope..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E244D]"
               />
+              {manualImagePreview ? (
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-cyan-300 bg-cyan-50/40 dark:bg-cyan-500/10">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img src={manualImagePreview} alt="Preview" className="w-12 h-12 rounded-lg object-cover" />
+                    <span className="truncate font-semibold">{manualImageFile?.name || 'Evidence Image'}</span>
+                  </div>
+                  <button type="button" onClick={clearManualImage} className="p-1.5 text-rose-500 cursor-pointer">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center gap-1 p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 cursor-pointer">
+                  <Upload className="w-4 h-4 text-[#22B8CF]" />
+                  <span className="font-semibold">Click to attach site photo (PNG, JPG, WEBP)</span>
+                  <span className="text-[11px] text-slate-400 flex items-center gap-1"><ImageIcon className="w-3 h-3" /> Max 10 MB</span>
+                  <input type="file" accept="image/png,image/jpeg,image/jpg,image/webp" className="hidden" onChange={(e) => handleManualImageChange(e.target.files?.[0])} />
+                </label>
+              )}
+              {manualImageError && <p className="text-rose-500 text-[11px] font-semibold">{manualImageError}</p>}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" size="sm" onClick={() => { clearManualImage(); setLogModalOpen(false); }}>Cancel</Button>
+                <Button type="submit" variant="primary" size="sm" disabled={creating}>
+                  {creating ? 'Recording...' : <><Check className="w-3.5 h-3.5" /> Submit Grievance</>}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Evidence Image Modal */}
+      {previewImage && (
+        <div onClick={() => setPreviewImage(null)} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-[#171B3A] rounded-2xl overflow-hidden max-w-2xl w-full border border-slate-200 dark:border-slate-700 shadow-2xl">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <span className="font-bold text-xs flex items-center gap-1.5"><Camera className="w-4 h-4" /> Evidence Photo</span>
+              <button onClick={() => setPreviewImage(null)} className="p-1 cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
-            <div className="p-3 bg-white border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-              <span>Verified JPEG Evidence • High-resolution Ground Truth</span>
-              <button
-                onClick={() => setPreviewImage(null)}
-                className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-xs cursor-pointer"
-              >
-                Close Preview
-              </button>
+            <div className="p-4 flex items-center justify-center max-h-[70vh] overflow-hidden bg-slate-100 dark:bg-slate-900">
+              <img src={previewImage} alt="Evidence Preview" className="max-h-[65vh] w-auto object-contain rounded-lg" />
             </div>
           </div>
         </div>
       )}
-        </>
-      )}
-
     </div>
   );
 };

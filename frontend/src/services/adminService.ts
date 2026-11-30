@@ -644,6 +644,102 @@ export const adminService = {
     const res = await api.put<NotificationPreferences>('/admin/notifications/preferences', payload);
     return res.data;
   },
+
+  // Executive Dashboard, Live Monitoring, Admin Complaints & Users
+  listVillages: async (): Promise<Array<{ id: number; name: string; district: string; state: string; pincode: string }>> => {
+    const res = await api.get('/admin/villages');
+    return res.data;
+  },
+
+  getDashboardSummary: async (params?: { range?: string; date_from?: string; date_to?: string }) => {
+    const res = await api.get('/admin/dashboard/summary', { params });
+    return res.data;
+  },
+
+  getDashboardTrends: async (params?: { range?: string; date_from?: string; date_to?: string }) => {
+    const res = await api.get('/admin/dashboard/trends', { params });
+    return res.data;
+  },
+
+  getDashboardDepartments: async (params?: { range?: string; date_from?: string; date_to?: string }) => {
+    const res = await api.get('/admin/dashboard/departments', { params });
+    return res.data;
+  },
+
+  getAdminActivities: async (limit = 25) => {
+    const res = await api.get('/admin/activities', { params: { limit } });
+    return res.data;
+  },
+
+  getLiveMonitoring: async (limit = 30) => {
+    const res = await api.get('/admin/monitoring/live', { params: { limit } });
+    return res.data;
+  },
+
+  listAdminComplaints: async (params?: {
+    q?: string;
+    category?: string;
+    village_id?: number;
+    department_id?: number;
+    priority?: string;
+    status?: string;
+    overdue_only?: boolean;
+    date_from?: string;
+    date_to?: string;
+    sort?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const res = await api.get('/admin/complaints', { params });
+    return res.data;
+  },
+
+  getAdminComplaintDetail: async (id: string | number) => {
+    const res = await api.get(`/admin/complaints/${encodeURIComponent(String(id))}`);
+    return res.data;
+  },
+
+  updateAdminComplaintStatus: async (
+    id: string | number,
+    payload: {
+      status?: string;
+      priority?: string;
+      department_id?: number;
+      remarks?: string;
+      allow_resolution_without_report?: boolean;
+      exception_reason?: string;
+      expected_resolution_date?: string;
+    }
+  ) => {
+    const res = await api.patch(`/admin/complaints/${encodeURIComponent(String(id))}/status`, payload);
+    return res.data;
+  },
+
+  assignAdminComplaint: async (
+    id: string | number,
+    payload: { department_id?: number; officer_id?: number; reason?: string }
+  ) => {
+    const res = await api.patch(`/admin/complaints/${encodeURIComponent(String(id))}/assign`, payload);
+    return res.data;
+  },
+
+  addComplaintRemark: async (
+    id: string | number,
+    payload: { content: string; is_internal: boolean; remark_type?: string }
+  ) => {
+    const res = await api.post(`/admin/complaints/${encodeURIComponent(String(id))}/remarks`, payload);
+    return res.data;
+  },
+
+  listUsers: async (params?: { role?: string; search?: string }) => {
+    const res = await api.get('/users', { params });
+    return res.data;
+  },
+
+  updateUserRole: async (userId: number, payload: { role: string; department_id?: number }) => {
+    const res = await api.patch(`/users/${userId}/role`, payload);
+    return res.data;
+  },
 };
 
 export interface NotificationItem {

@@ -1,7 +1,7 @@
 from app.models.village import Village
 from app.models.department import Department
 from app.models.user import User, UserRole
-from app.models.complaint import Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory
+from app.models.complaint import Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory, ComplaintRemark
 from app.models.document import Document
 from app.models.ai_records import (
     AIQuery,
@@ -89,6 +89,7 @@ __all__ = [
     "ComplaintStatus",
     "ComplaintPriority",
     "ComplaintStatusHistory",
+    "ComplaintRemark",
     "Document",
     "AIQuery",
     "AIResponse",

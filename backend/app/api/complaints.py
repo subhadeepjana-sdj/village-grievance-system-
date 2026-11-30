@@ -9,16 +9,72 @@ from app.database.mongodb import mongodb_service
 from app.api.auth import get_current_user
 from app.models.user import User, UserRole
 from app.models.department import Department
-from app.models.complaint import Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory
-from app.models.governance import Officer
-from app.models.grievance_lifecycle import ResolutionReport
-from app.schemas.complaint import ComplaintOut, ComplaintUpdate, ComplaintStatusHistoryOut
-from app.services.notification_service import notify_event, get_category_sla_hours
+from app.models.complaint import Complaint, ComplaintStatus, ComplaintPriority, ComplaintStatusHistory, ComplaintRemark
+from app.models.governance import Officer, OfficerAssignment, ComplaintTransfer, ComplaintEscalation
+from app.models.grievance_lifecycle import (
+    Appeal,
+    ComplaintClarification,
+    InterimUpdate,
+    ResolutionReport,
+)
+from app.schemas.complaint import (
+    ComplaintOut,
+    ComplaintRemarkOut,
+    ComplaintUpdate,
+    ComplaintStatusHistoryOut,
+)
+from app.services.notification_service import notify_event, get_category_sla_hours, record_audit_event
 from app.services.screening_service import screen_complaint_submission
 from app.models.notification import NotificationCategory, NotificationSeverity
 from app.utils.file_upload import save_uploaded_file
 
 router = APIRouter(prefix="/complaints", tags=["Complaints"])
+
+ALLOWED_STATUS_TRANSITIONS: Dict[str, set] = {
+    "SUBMITTED": {"SUBMITTED", "ACKNOWLEDGED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "AWAITING_CITIZEN_RESPONSE", "RESOLVED", "REJECTED", "ESCALATED"},
+    "ACKNOWLEDGED": {"ACKNOWLEDGED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "AWAITING_CITIZEN_RESPONSE", "RESOLVED", "REJECTED", "ESCALATED"},
+    "UNDER_REVIEW": {"UNDER_REVIEW", "ACKNOWLEDGED", "ASSIGNED", "IN_PROGRESS", "AWAITING_CITIZEN_RESPONSE", "RESOLVED", "REJECTED", "ESCALATED"},
+    "ASSIGNED": {"ASSIGNED", "UNDER_REVIEW", "IN_PROGRESS", "AWAITING_CITIZEN_RESPONSE", "RESOLVED", "REJECTED", "ESCALATED"},
+    "IN_PROGRESS": {"IN_PROGRESS", "UNDER_REVIEW", "ASSIGNED", "AWAITING_CITIZEN_RESPONSE", "RESOLVED", "REJECTED", "ESCALATED"},
+    "AWAITING_CITIZEN_RESPONSE": {"AWAITING_CITIZEN_RESPONSE", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "REJECTED", "ESCALATED"},
+    "ESCALATED": {"ESCALATED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "AWAITING_CITIZEN_RESPONSE", "RESOLVED", "REJECTED"},
+    "REOPENED": {"REOPENED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "AWAITING_CITIZEN_RESPONSE", "RESOLVED", "REJECTED", "ESCALATED"},
+    "APPEALED": {"APPEALED", "REOPENED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "REJECTED"},
+    "RESOLVED": {"RESOLVED", "CLOSED", "REOPENED", "APPEALED"},
+    "CLOSED": {"CLOSED", "REOPENED", "APPEALED"},
+    "REJECTED": {"REJECTED", "REOPENED", "APPEALED"},
+}
+
+
+def validate_status_transition(old_status: str, new_status: str) -> None:
+    """Block invalid workflow jumps while permitting legal lifecycle transitions."""
+    old_key = (old_status or "SUBMITTED").upper()
+    new_key = (new_status or "").upper()
+    allowed = ALLOWED_STATUS_TRANSITIONS.get(old_key)
+    if allowed is not None and new_key not in allowed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status transition from {old_key} to {new_key}. Reopen closed/resolved grievances before re-processing.",
+        )
+
+
+def resolve_complaint_for_user(db: Session, complaint_id: str, current_user: User) -> Optional[Complaint]:
+    c = None
+    if str(complaint_id).isdigit():
+        c = db.query(Complaint).filter(Complaint.id == int(complaint_id)).first()
+    if not c:
+        c = db.query(Complaint).filter(Complaint.complaint_number.ilike(str(complaint_id))).first()
+    if not c:
+        return None
+    if current_user.role == UserRole.CITIZEN and c.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Unauthorized access to this complaint.")
+    if current_user.role == UserRole.DEPARTMENT_OFFICIAL:
+        my_off = db.query(Officer).filter(Officer.user_id == current_user.id).first()
+        same_dept = current_user.department_id and c.department_id == current_user.department_id
+        assigned_to_me = my_off and c.assigned_officer_id == my_off.id
+        if not (same_dept or assigned_to_me):
+            raise HTTPException(status_code=403, detail="Complaint belongs to a different department or officer.")
+    return c
 
 def generate_complaint_number() -> str:
     year = datetime.datetime.now().year
@@ -316,6 +372,7 @@ def update_complaint(
 
         if update_data.status:
             target_st = ComplaintStatus[update_data.status.upper()]
+            validate_status_transition(old_st, target_st.value)
             if target_st in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED) and old_st not in ("RESOLVED", "CLOSED"):
                 existing_report = (
                     db.query(ResolutionReport)
@@ -351,6 +408,13 @@ def update_complaint(
             c.status = target_st
         if update_data.department_id is not None:
             c.department_id = update_data.department_id
+        if getattr(update_data, "assigned_officer_id", None) is not None:
+            off = db.query(Officer).filter(Officer.id == update_data.assigned_officer_id, Officer.is_active == True).first()
+            if not off:
+                raise HTTPException(status_code=404, detail="Assigned officer not found or inactive.")
+            c.assigned_officer_id = off.id
+            if off.department_id and update_data.department_id is None:
+                c.department_id = off.department_id
         if update_data.priority:
             c.priority = ComplaintPriority[update_data.priority.upper()]
         if update_data.expected_resolution_date is not None:
@@ -521,11 +585,7 @@ def get_complaint_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    c = None
-    if complaint_id.isdigit():
-        c = db.query(Complaint).filter(Complaint.id == int(complaint_id)).first()
-    if not c:
-        c = db.query(Complaint).filter(Complaint.complaint_number.ilike(complaint_id)).first()
+    c = resolve_complaint_for_user(db, complaint_id, current_user)
     if c:
         return db.query(ComplaintStatusHistory).filter(ComplaintStatusHistory.complaint_id == c.id).order_by(ComplaintStatusHistory.timestamp.asc()).all()
 
@@ -535,6 +595,286 @@ def get_complaint_history(
             return _mongo_doc_to_complaint_out(doc).history
 
     raise HTTPException(status_code=404, detail="Complaint not found")
+
+
+@router.get("/{complaint_id}/remarks", response_model=List[ComplaintRemarkOut])
+def get_complaint_remarks(
+    complaint_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    c = resolve_complaint_for_user(db, complaint_id, current_user)
+    if not c:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    q = db.query(ComplaintRemark).filter(ComplaintRemark.complaint_id == c.id)
+    if current_user.role == UserRole.CITIZEN:
+        q = q.filter(ComplaintRemark.is_internal == False)
+    return q.order_by(ComplaintRemark.created_at.desc()).all()
+
+
+@router.get("/{complaint_id}/tracking")
+def get_complaint_tracking(
+    complaint_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Authoritative single-complaint tracking payload for citizens and admins."""
+    c = resolve_complaint_for_user(db, complaint_id, current_user)
+    if not c:
+        raise HTTPException(status_code=404, detail="Complaint record not found.")
+
+    out = _build_complaint_out(c)
+    now = datetime.datetime.utcnow()
+    cur_status = out.status.value if hasattr(out.status, "value") else str(out.status)
+    is_terminal = cur_status in ("RESOLVED", "CLOSED", "REJECTED")
+    is_overdue = bool(c.expected_resolution_date and not is_terminal and c.expected_resolution_date < now)
+
+    history_rows = (
+        db.query(ComplaintStatusHistory)
+        .filter(ComplaintStatusHistory.complaint_id == c.id)
+        .order_by(ComplaintStatusHistory.timestamp.asc())
+        .all()
+    )
+
+    remarks_q = db.query(ComplaintRemark).filter(ComplaintRemark.complaint_id == c.id)
+    if current_user.role == UserRole.CITIZEN:
+        remarks_q = remarks_q.filter(ComplaintRemark.is_internal == False)
+    remark_rows = remarks_q.order_by(ComplaintRemark.created_at.asc()).all()
+
+    clar_rows = (
+        db.query(ComplaintClarification)
+        .filter(ComplaintClarification.complaint_id == c.id)
+        .order_by(ComplaintClarification.created_at.asc())
+        .all()
+    )
+    interim_rows = (
+        db.query(InterimUpdate)
+        .filter(InterimUpdate.complaint_id == c.id)
+        .order_by(InterimUpdate.created_at.asc())
+        .all()
+    )
+    atr_row = (
+        db.query(ResolutionReport)
+        .filter(ResolutionReport.complaint_id == c.id)
+        .order_by(ResolutionReport.created_at.desc())
+        .first()
+    )
+    appeal_rows = (
+        db.query(Appeal)
+        .filter(Appeal.complaint_id == c.id)
+        .order_by(Appeal.created_at.asc())
+        .all()
+    )
+
+    supporting_docs = []
+    if c.file_path:
+        supporting_docs.append({
+            "source": "Citizen Submission",
+            "title": "Primary Evidence Attachment",
+            "file_path": c.file_path,
+            "timestamp": c.created_at.isoformat() if c.created_at else None,
+        })
+    for cl in clar_rows:
+        for resp in cl.responses:
+            if resp.attachment_path:
+                supporting_docs.append({
+                    "source": "Citizen Clarification Reply",
+                    "title": resp.attachment_name or "Clarification Document",
+                    "file_path": resp.attachment_path,
+                    "timestamp": resp.created_at.isoformat() if resp.created_at else None,
+                })
+    if atr_row and atr_row.supporting_doc_path:
+        supporting_docs.append({
+            "source": "Action Taken Report",
+            "title": atr_row.supporting_doc_name or "Resolution Supporting Document",
+            "file_path": atr_row.supporting_doc_path,
+            "timestamp": atr_row.created_at.isoformat() if atr_row.created_at else None,
+        })
+
+    delay_explanation = None
+    if interim_rows:
+        latest_delay = interim_rows[-1]
+        delay_explanation = latest_delay.delay_reason
+    elif is_overdue:
+        hours_over = max(1, int((now - c.expected_resolution_date).total_seconds() // 3600))
+        delay_explanation = f"Exceeded target SLA deadline by {hours_over}h; awaiting department action update."
+
+    # Hide citizen name for cross-department roles unless admin/panchayat/owner
+    can_view_citizen_pii = current_user.role in (UserRole.ADMIN, UserRole.PANCHAYAT_STAFF) or c.user_id == current_user.id
+
+    timeline = []
+    for h in history_rows:
+        timeline.append({
+            "id": f"hist-{h.id}",
+            "stage": h.new_status,
+            "title": h.new_status.replace("_", " ").title(),
+            "remarks": h.remarks or f"Status transitioned to {h.new_status}.",
+            "actor": h.changed_by,
+            "timestamp": h.timestamp.isoformat() if h.timestamp else None,
+            "kind": "STATUS",
+        })
+    for rem in remark_rows:
+        timeline.append({
+            "id": f"rem-{rem.id}",
+            "stage": rem.remark_type,
+            "title": "Internal Admin Note" if rem.is_internal else "Department Public Response",
+            "remarks": rem.content,
+            "actor": f"{rem.author_name} ({rem.author_role})",
+            "timestamp": rem.created_at.isoformat() if rem.created_at else None,
+            "kind": "INTERNAL_REMARK" if rem.is_internal else "PUBLIC_RESPONSE",
+        })
+    for cl in clar_rows:
+        timeline.append({
+            "id": f"clar-{cl.id}",
+            "stage": "AWAITING_CITIZEN_RESPONSE",
+            "title": "Clarification Requested by Department",
+            "remarks": cl.message,
+            "actor": "Department / Secretariat",
+            "timestamp": cl.created_at.isoformat() if cl.created_at else None,
+            "kind": "CLARIFICATION",
+        })
+        for cr in cl.responses:
+            timeline.append({
+                "id": f"clar-resp-{cr.id}",
+                "stage": "CITIZEN_RESPONDED",
+                "title": "Citizen Submitted Clarification",
+                "remarks": cr.response_text,
+                "actor": out.citizen_name if can_view_citizen_pii else "Citizen",
+                "timestamp": cr.created_at.isoformat() if cr.created_at else None,
+                "kind": "CLARIFICATION_RESPONSE",
+            })
+    for upd in interim_rows:
+        timeline.append({
+            "id": f"interim-{upd.id}",
+            "stage": "INTERIM_UPDATE",
+            "title": "Interim Update & Delay Notice",
+            "remarks": f"{upd.update_note} (Delay reason: {upd.delay_reason})",
+            "actor": upd.officer_name,
+            "timestamp": upd.created_at.isoformat() if upd.created_at else None,
+            "kind": "INTERIM_UPDATE",
+        })
+    if atr_row:
+        timeline.append({
+            "id": f"atr-{atr_row.id}",
+            "stage": "RESOLVED",
+            "title": "Resolution Submitted (Action Taken Report)",
+            "remarks": atr_row.resolution_explanation,
+            "actor": f"{atr_row.officer_name} ({atr_row.officer_designation})",
+            "timestamp": (atr_row.resolution_date or atr_row.created_at).isoformat() if (atr_row.resolution_date or atr_row.created_at) else None,
+            "kind": "RESOLUTION",
+        })
+    for ap in appeal_rows:
+        timeline.append({
+            "id": f"appeal-{ap.id}",
+            "stage": "APPEALED",
+            "title": f"Appeal {ap.appeal_number} ({ap.status})",
+            "remarks": ap.decision_reason or ap.reason,
+            "actor": "Appellate Authority" if ap.decided_at else "Citizen",
+            "timestamp": (ap.decided_at or ap.created_at).isoformat() if (ap.decided_at or ap.created_at) else None,
+            "kind": "APPEAL",
+        })
+
+    timeline.sort(key=lambda item: item["timestamp"] or "")
+
+    return {
+        "complaint": {
+            "id": out.id,
+            "complaint_number": out.complaint_number,
+            "title": out.title,
+            "description": out.description,
+            "category": out.category,
+            "location": out.location,
+            "village_id": out.village_id,
+            "village_name": out.village_name,
+            "department_id": out.department_id,
+            "department_name": out.department_name,
+            "assigned_officer_id": out.assigned_officer_id,
+            "assigned_officer_name": out.assigned_officer_name,
+            "assigned_officer_designation": out.assigned_officer_designation,
+            "citizen_name": out.citizen_name if can_view_citizen_pii else "Restricted Citizen Record",
+            "status": cur_status,
+            "priority": out.priority.value if hasattr(out.priority, "value") else str(out.priority),
+            "expected_resolution_date": c.expected_resolution_date.isoformat() if c.expected_resolution_date else None,
+            "is_overdue": is_overdue,
+            "delay_explanation": delay_explanation,
+            "file_path": c.file_path,
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+            "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+        },
+        "timeline": timeline,
+        "status_history": [
+            {
+                "id": h.id,
+                "old_status": h.old_status,
+                "new_status": h.new_status,
+                "changed_by": h.changed_by,
+                "remarks": h.remarks,
+                "timestamp": h.timestamp.isoformat() if h.timestamp else None,
+            }
+            for h in history_rows
+        ],
+        "remarks": [
+            {
+                "id": r.id,
+                "author_name": r.author_name,
+                "author_role": r.author_role,
+                "remark_type": r.remark_type,
+                "is_internal": bool(r.is_internal),
+                "content": r.content,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in remark_rows
+        ],
+        "clarifications": [
+            {
+                "id": cl.id,
+                "message": cl.message,
+                "status": cl.status,
+                "requested_documents_note": cl.requested_documents_note,
+                "created_at": cl.created_at.isoformat() if cl.created_at else None,
+                "responses": [
+                    {
+                        "id": cr.id,
+                        "response_text": cr.response_text,
+                        "attachment_path": cr.attachment_path,
+                        "attachment_name": cr.attachment_name,
+                        "created_at": cr.created_at.isoformat() if cr.created_at else None,
+                    }
+                    for cr in cl.responses
+                ],
+            }
+            for cl in clar_rows
+        ],
+        "resolution_report": (
+            {
+                "id": atr_row.id,
+                "officer_name": atr_row.officer_name,
+                "officer_designation": atr_row.officer_designation,
+                "investigation_details": atr_row.investigation_details,
+                "action_taken_report": atr_row.action_taken_report,
+                "actions_performed": atr_row.actions_performed,
+                "resolution_explanation": atr_row.resolution_explanation,
+                "supporting_doc_path": atr_row.supporting_doc_path,
+                "supporting_doc_name": atr_row.supporting_doc_name,
+                "resolution_date": atr_row.resolution_date.isoformat() if atr_row.resolution_date else None,
+            }
+            if atr_row
+            else None
+        ),
+        "appeals": [
+            {
+                "id": ap.id,
+                "appeal_number": ap.appeal_number,
+                "status": ap.status,
+                "reason": ap.reason,
+                "decision_reason": ap.decision_reason,
+                "created_at": ap.created_at.isoformat() if ap.created_at else None,
+                "decided_at": ap.decided_at.isoformat() if ap.decided_at else None,
+            }
+            for ap in appeal_rows
+        ],
+        "supporting_documents": supporting_docs,
+    }
 
 def _mirror_complaint_to_mongo(out: ComplaintOut, citizen_email: Optional[str] = None) -> None:
     payload = out.model_dump()

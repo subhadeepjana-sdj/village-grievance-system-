@@ -27,6 +27,7 @@ import { complaintService } from '../services/complaintService';
 import grievanceLifecycleService from '../services/grievanceLifecycleService';
 import governanceService from '../services/governanceService';
 import operationsService from '../services/operationsService';
+import { adminService } from '../services/adminService';
 
 import ComplaintRemindersTab from '../components/complaints/tabs/ComplaintRemindersTab';
 import ComplaintClarificationsTab from '../components/complaints/tabs/ComplaintClarificationsTab';
@@ -72,6 +73,17 @@ export const ComplaintDetailPage = () => {
   const [directoryOfficers, setDirectoryOfficers] = useState([]);
   const [assignOfficerId, setAssignOfficerId] = useState('');
   const [assignOfficerReason, setAssignOfficerReason] = useState('');
+  const [remarksList, setRemarksList] = useState([]);
+  const [relatedAiRecords, setRelatedAiRecords] = useState([]);
+
+  // Admin Lifecycle Quick Actions & Confirmation State
+  const [adminActionDeptId, setAdminActionDeptId] = useState('');
+  const [adminActionPriority, setAdminActionPriority] = useState('MEDIUM');
+  const [adminActionStatus, setAdminActionStatus] = useState('');
+  const [adminActionRemark, setAdminActionRemark] = useState('');
+  const [newRemarkText, setNewRemarkText] = useState('');
+  const [newRemarkInternal, setNewRemarkInternal] = useState(false);
+  const [confirmActionModal, setConfirmActionModal] = useState(null);
 
   // Phase 2: Auto-Routing Recommendations, Transfers & Escalations
   const [routingRecommendations, setRoutingRecommendations] = useState([]);
@@ -131,9 +143,12 @@ export const ComplaintDetailPage = () => {
     try {
       const comp = await complaintService.getComplaintById(id);
       setComplaint(comp);
+      setAdminActionDeptId(comp.department_id ? String(comp.department_id) : '');
+      setAdminActionPriority(comp.priority || 'MEDIUM');
+      setAdminActionStatus(comp.status || 'SUBMITTED');
       const cid = comp.id || id;
 
-      const [remRes, clarRes, intRes, atrRes, fbRes, deptsRes, asnRes, trfRes, escRes] = await Promise.allSettled([
+      const [remRes, clarRes, intRes, atrRes, fbRes, deptsRes, asnRes, trfRes, escRes, rmkRes, admDetRes] = await Promise.allSettled([
         grievanceLifecycleService.getComplaintReminders(cid),
         grievanceLifecycleService.getComplaintClarifications(cid),
         grievanceLifecycleService.getInterimUpdates(cid),
@@ -143,6 +158,8 @@ export const ComplaintDetailPage = () => {
         governanceService.getComplaintAssignments(cid),
         operationsService.listTransfers(cid),
         operationsService.listComplaintEscalations(cid),
+        api.get(`/complaints/${cid}/remarks`),
+        isStaffOrOfficial ? adminService.getAdminComplaintDetail(cid) : Promise.resolve(null),
       ]);
 
       if (remRes.status === 'fulfilled') setReminders(remRes.value || []);
@@ -154,6 +171,10 @@ export const ComplaintDetailPage = () => {
       if (asnRes.status === 'fulfilled') setAssignments(asnRes.value || []);
       if (trfRes.status === 'fulfilled') setTransfers(trfRes.value || []);
       if (escRes.status === 'fulfilled') setEscalations(escRes.value || []);
+      if (rmkRes.status === 'fulfilled' && Array.isArray(rmkRes.value?.data)) setRemarksList(rmkRes.value.data);
+      if (admDetRes.status === 'fulfilled' && admDetRes.value?.related_ai_records) {
+        setRelatedAiRecords(admDetRes.value.related_ai_records);
+      }
 
       if (isStaffOrOfficial) {
         const [offList, recList] = await Promise.all([
@@ -211,6 +232,61 @@ export const ComplaintDetailPage = () => {
       await loadAll();
     } catch (err) {
       showMessage('error', err?.response?.data?.detail || 'Officer assignment failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const executeStatusAndPriorityUpdate = async (overrideStatus) => {
+    const targetStatus = overrideStatus || adminActionStatus;
+    setBusy(true);
+    try {
+      await adminService.updateAdminComplaintStatus(complaint.id, {
+        status: targetStatus,
+        priority: adminActionPriority,
+        department_id: adminActionDeptId ? Number(adminActionDeptId) : undefined,
+        remarks: adminActionRemark.trim() || `Updated to ${targetStatus} (${adminActionPriority}) by ${user?.name || 'Admin'}`,
+      });
+      setAdminActionRemark('');
+      setConfirmActionModal(null);
+      showMessage('success', `Complaint updated cleanly (${targetStatus}).`);
+      await loadAll();
+    } catch (err) {
+      setConfirmActionModal(null);
+      showMessage('error', err?.response?.data?.detail || 'Status update rejected.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStatusPriorityFormSubmit = (e) => {
+    e.preventDefault();
+    if (['RESOLVED', 'REJECTED', 'REOPENED', 'ESCALATED', 'CLOSED'].includes(adminActionStatus)) {
+      setConfirmActionModal({
+        title: `Confirm ${adminActionStatus.replace(/_/g, ' ')} Action`,
+        message: `Are you sure you want to transition ${complaint.complaint_number} to ${adminActionStatus.replace(/_/g, ' ')}? This change records an immutable audit event.`,
+        targetStatus: adminActionStatus,
+      });
+      return;
+    }
+    executeStatusAndPriorityUpdate();
+  };
+
+  const handleAddRemark = async (e) => {
+    e.preventDefault();
+    if (!newRemarkText.trim()) return;
+    setBusy(true);
+    try {
+      await adminService.addComplaintRemark(complaint.id, {
+        content: newRemarkText.trim(),
+        is_internal: newRemarkInternal,
+        remark_type: newRemarkInternal ? 'INTERNAL_REMARK' : 'PUBLIC_RESPONSE',
+      });
+      setNewRemarkText('');
+      showMessage('success', newRemarkInternal ? 'Internal admin remark recorded.' : 'Public response published to citizen & tracker.');
+      await loadAll();
+    } catch (err) {
+      showMessage('error', err?.response?.data?.detail || 'Could not save remark.');
     } finally {
       setBusy(false);
     }
@@ -666,10 +742,134 @@ export const ComplaintDetailPage = () => {
 
       {/* TAB 1: TIMELINE, OFFICER ASSIGNMENTS, INTERIM UPDATES & TRANSFER */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-6">
+          {isStaffOrOfficial && (
+            <form onSubmit={handleStatusPriorityFormSubmit} className="gis-card p-6 space-y-4 border-l-4 border-l-[#6C5CE7]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-black text-slate-900 dark:text-white">
+                    Administrative Controls (Department, Priority &amp; Lifecycle Status)
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Valid workflow transitions enforced server-side. Sensitive state changes ask for confirmation.
+                  </p>
+                </div>
+                {['RESOLVED', 'CLOSED', 'REJECTED'].includes(complaint.status) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirmActionModal({
+                        title: 'Reopen Complaint',
+                        message: `Reopen ${complaint.complaint_number} from ${complaint.status} so department teams can re-investigate?`,
+                        targetStatus: 'REOPENED',
+                      })
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Reopen Complaint
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold block">Department</label>
+                  <select
+                    value={adminActionDeptId}
+                    onChange={(e) => setAdminActionDeptId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+                  >
+                    <option value="">Unassigned</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold block">Priority</label>
+                  <select
+                    value={adminActionPriority}
+                    onChange={(e) => setAdminActionPriority(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+                  >
+                    <option value="LOW">LOW</option>
+                    <option value="MEDIUM">MEDIUM</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="URGENT">URGENT</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold block">Status</label>
+                  <select
+                    value={adminActionStatus}
+                    onChange={(e) => setAdminActionStatus(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+                  >
+                    {[
+                      'SUBMITTED',
+                      'ACKNOWLEDGED',
+                      'UNDER_REVIEW',
+                      'ASSIGNED',
+                      'IN_PROGRESS',
+                      'AWAITING_CITIZEN_RESPONSE',
+                      'RESOLVED',
+                      'REJECTED',
+                      'REOPENED',
+                      'ESCALATED',
+                      'APPEALED',
+                      'CLOSED',
+                    ].map((st) => (
+                      <option key={st} value={st}>
+                        {st.replace(/_/g, ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold block">Audit Reason / Note</label>
+                  <input
+                    type="text"
+                    value={adminActionRemark}
+                    onChange={(e) => setAdminActionRemark(e.target.value)}
+                    placeholder="Reason for transition..."
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('clarifications')}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Request Clarification
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('resolution')}
+                  className="px-3.5 py-2 rounded-xl border border-teal-500/40 bg-teal-50 dark:bg-teal-500/10 text-teal-800 dark:text-teal-200 text-xs font-bold cursor-pointer"
+                >
+                  Upload Resolution Doc / ATR
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#4338CA] to-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+                >
+                  Apply Status &amp; Priority
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-6">
             <div className="gis-card p-6 space-y-4">
-              <h2 className="text-sm font-black text-[#1A202C]">Official Status Timeline</h2>
+              <h2 className="text-sm font-black text-[#1A202C] dark:text-white">Official Status Timeline</h2>
               <div className="space-y-3">
                 {(complaint.history || []).map((h) => (
                   <div key={h.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#EAEEF4] space-y-1 text-xs">
@@ -1005,7 +1205,99 @@ export const ComplaintDetailPage = () => {
                 )}
               </div>
             )}
+
+            {/* Internal Remarks & Public Responses */}
+            <div className="gis-card p-6 space-y-3">
+              <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <MessageSquarePlus className="w-4 h-4 text-[#22B8CF]" />
+                Administrative Remarks &amp; Public Responses ({remarksList.length})
+              </h2>
+              {remarksList.length === 0 ? (
+                <p className="text-xs text-slate-500">No internal notes or public responses recorded yet.</p>
+              ) : (
+                <div className="space-y-2.5 max-h-60 overflow-y-auto">
+                  {remarksList.map((rm) => (
+                    <div
+                      key={rm.id}
+                      className={`p-3 rounded-xl border text-xs space-y-1 ${
+                        rm.is_internal
+                          ? 'bg-amber-50/70 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30'
+                          : 'bg-cyan-50/70 dark:bg-cyan-500/10 border-cyan-200 dark:border-cyan-500/30'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">
+                          {rm.is_internal ? 'Internal Admin Remark' : 'Citizen-Visible Response'}
+                        </span>
+                        <span className="text-[10.5px] text-slate-500">
+                          {new Date(rm.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="text-slate-800 dark:text-slate-200">{rm.content}</p>
+                      <p className="text-[10.5px] text-slate-500">By {rm.author_name} ({rm.author_role})</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {isStaffOrOfficial && (
+                <form onSubmit={handleAddRemark} className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+                  <div className="flex items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        checked={!newRemarkInternal}
+                        onChange={() => setNewRemarkInternal(false)}
+                      />
+                      <span>Public Response (Notifies Citizen)</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        checked={newRemarkInternal}
+                        onChange={() => setNewRemarkInternal(true)}
+                      />
+                      <span>Internal Remark (Staff Only)</span>
+                    </label>
+                  </div>
+                  <textarea
+                    required
+                    rows={2}
+                    value={newRemarkText}
+                    onChange={(e) => setNewRemarkText(e.target.value)}
+                    placeholder={newRemarkInternal ? 'Private administrative note for staff...' : 'Official public response visible to citizen...'}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] p-3"
+                  />
+                  <button type="submit" disabled={busy} className="btn-gis-primary text-xs !py-2 !px-4">
+                    <Send className="w-3.5 h-3.5" /> Save Remark
+                  </button>
+                </form>
+              )}
+            </div>
+
+            {isStaffOrOfficial && relatedAiRecords.length > 0 && (
+              <div className="gis-card p-6 space-y-3 border-l-4 border-l-[#22B8CF]">
+                <h2 className="text-sm font-black flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#6C5CE7]" /> Related AI Verification Traces ({relatedAiRecords.length})
+                </h2>
+                <div className="space-y-2 text-xs">
+                  {relatedAiRecords.map((ai) => (
+                    <div key={ai.response_id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#1E244D]/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#4338CA] dark:text-[#22B8CF]">{ai.decision} · {Math.round((ai.confidence || 0) * 100)}% conf</span>
+                        <Link to="/admin/ai-monitoring?tab=verification" className="text-[11px] font-bold hover:underline">
+                          Open Verifier →
+                        </Link>
+                      </div>
+                      <p className="font-semibold line-clamp-1">{ai.question}</p>
+                      <p className="text-slate-600 dark:text-slate-300 line-clamp-2">{ai.answer}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+        </div>
         </div>
       )}
 
@@ -1115,6 +1407,33 @@ export const ComplaintDetailPage = () => {
           busy={busy}
           handleSubmitAppeal={handleSubmitAppeal}
         />
+      )}
+
+      {/* Confirmation Dialog for Sensitive Status Transitions */}
+      {confirmActionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-[#171B3A] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-4">
+            <h3 className="text-base font-black text-slate-900 dark:text-white">{confirmActionModal.title}</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{confirmActionModal.message}</p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmActionModal(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => executeStatusAndPriorityUpdate(confirmActionModal.targetStatus)}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#4338CA] to-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+              >
+                {busy ? 'Applying...' : 'Confirm & Apply'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

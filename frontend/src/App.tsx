@@ -33,6 +33,9 @@ const ComplaintDetailPage = React.lazy(() => import('./pages/ComplaintDetailPage
 const AppealsManagementPage = React.lazy(() => import('./pages/admin/AppealsManagementPage'));
 const OfficersDirectoryPage = React.lazy(() => import('./pages/admin/OfficersDirectoryPage'));
 const AIMonitoringPage = React.lazy(() => import('./pages/admin/AIMonitoringPage'));
+const LiveMonitoringPage = React.lazy(() => import('./pages/admin/LiveMonitoringPage'));
+const ReportsAnalyticsPage = React.lazy(() => import('./pages/admin/ReportsAnalyticsPage'));
+const PlatformSettingsPage = React.lazy(() => import('./pages/admin/PlatformSettingsPage'));
 const NotificationsPage = React.lazy(() => import('./pages/admin/NotificationsPage'));
 const HelpCenterPage = React.lazy(() => import('./pages/HelpCenterPage'));
 const ForgotPasswordPage = React.lazy(() => import('./pages/ForgotPasswordPage'));
@@ -107,6 +110,10 @@ function AppRoutes() {
         {/* Protected Admin / Operations / Research Routes */}
         <Route path="/admin/dashboard" element={<RequireAuth><AdminDashboard /></RequireAuth>} />
         <Route path="/admin-dashboard" element={<RequireAuth><AdminDashboard /></RequireAuth>} />
+        <Route path="/admin/live-monitoring" element={<RequireAuth><LiveMonitoringPage /></RequireAuth>} />
+        <Route path="/admin/complaints" element={<RequireAuth><PanchayatDashboard /></RequireAuth>} />
+        <Route path="/admin/reports" element={<RequireAuth><ReportsAnalyticsPage /></RequireAuth>} />
+        <Route path="/admin/settings" element={<RequireAuth><PlatformSettingsPage /></RequireAuth>} />
         <Route path="/research" element={<RequireAuth><ResearchDashboard /></RequireAuth>} />
         <Route path="/research/dashboard" element={<RequireAuth><ResearchDashboard /></RequireAuth>} />
         <Route path="/admin/ai-monitoring" element={<RequireAuth><AIMonitoringPage /></RequireAuth>} />

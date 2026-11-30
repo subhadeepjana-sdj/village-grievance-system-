@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../../api/client';
+import { adminService } from '../../services/adminService';
 import { useAuth } from '../../context/AuthContext';
 import governanceService, {
   AppellateAuthorityItem,
@@ -28,9 +29,10 @@ export const OfficersDirectoryPage: React.FC = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
 
-  const [activeTab, setActiveTab] = useState<'directory' | 'nodal' | 'appellate' | 'public_cms'>('directory');
+  const [activeTab, setActiveTab] = useState<'directory' | 'nodal' | 'appellate' | 'users' | 'public_cms'>('directory');
   const [officers, setOfficers] = useState<OfficerItem[]>([]);
   const [appellateList, setAppellateList] = useState<AppellateAuthorityItem[]>([]);
+  const [systemUsers, setSystemUsers] = useState<any[]>([]);
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
 
   // Filters
@@ -72,7 +74,7 @@ export const OfficersDirectoryPage: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [offRes, appRes, deptRes] = await Promise.all([
+      const [offRes, appRes, deptRes, usersRes] = await Promise.all([
         governanceService.listOfficers({
           search: search.trim() || undefined,
           department_id: deptFilter ? Number(deptFilter) : undefined,
@@ -81,10 +83,12 @@ export const OfficersDirectoryPage: React.FC = () => {
         }),
         governanceService.listAppellateAuthorities({}),
         api.get('/departments'),
+        adminService.listUsers().catch(() => []),
       ]);
       setOfficers(offRes);
       setAppellateList(appRes);
       setDepartments(deptRes?.data || []);
+      setSystemUsers(Array.isArray(usersRes) ? usersRes : []);
     } catch (err: any) {
       setBanner({
         type: 'error',
@@ -327,6 +331,7 @@ export const OfficersDirectoryPage: React.FC = () => {
           { id: 'directory', label: 'Officer Directory', Icon: Users },
           { id: 'nodal', label: 'Nodal Grievance Officers', Icon: Award },
           { id: 'appellate', label: 'Appellate Authorities', Icon: Scale },
+          { id: 'users', label: `System Users & Roles (${systemUsers.length})`, Icon: ShieldCheck },
           { id: 'public_cms', label: 'Help, FAQs & Contacts CMS', Icon: Building2 },
         ].map((tab) => (
           <button
@@ -625,6 +630,70 @@ export const OfficersDirectoryPage: React.FC = () => {
                 </div>
               ))
             )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'users' && (
+        <div className="gis-card p-6 space-y-4">
+          <div>
+            <h2 className="text-base font-black text-slate-900 dark:text-white">System Users &amp; Access Roles</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Manage RBAC privileges across Citizen, Panchayat Staff, Department Official, Appellate Officer, Researcher, and Admin accounts.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 uppercase text-[11px]">
+                  <th className="py-2 pr-3">Name</th>
+                  <th className="py-2 px-3">Email</th>
+                  <th className="py-2 px-3">Phone</th>
+                  <th className="py-2 px-3">Current Role</th>
+                  <th className="py-2 pl-3 text-right">Update Role</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {systemUsers.map((u) => (
+                  <tr key={u.id}>
+                    <td className="py-3 pr-3 font-bold">{u.name}</td>
+                    <td className="py-3 px-3 font-mono">{u.email}</td>
+                    <td className="py-3 px-3">{u.phone || '—'}</td>
+                    <td className="py-3 px-3">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/35">
+                        {u.role}
+                      </span>
+                    </td>
+                    <td className="py-3 pl-3 text-right">
+                      {isAdmin ? (
+                        <select
+                          value={u.role}
+                          onChange={async (e) => {
+                            const nextRole = e.target.value;
+                            try {
+                              await adminService.updateUserRole(u.id, { role: nextRole });
+                              setBanner({ type: 'success', text: `Updated role for ${u.email} to ${nextRole}.` });
+                              loadData();
+                            } catch (err: any) {
+                              setBanner({ type: 'error', text: err?.response?.data?.detail || 'Role update denied.' });
+                            }
+                          }}
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E244D] px-2.5 py-1.5 font-semibold"
+                        >
+                          {['CITIZEN', 'PANCHAYAT_STAFF', 'DEPARTMENT_OFFICIAL', 'APPELLATE_OFFICER', 'RESEARCHER', 'ADMIN'].map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-slate-400">Admin only</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

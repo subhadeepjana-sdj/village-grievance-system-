@@ -96,28 +96,53 @@ const Navbar = ({ sidebarCollapsed = false, onToggleSidebar, onOpenMobileSidebar
     }
   };
 
-  const getPageTitle = () => {
+  const getPageMeta = () => {
     const path = location.pathname;
-    if (path === '/' || path === '/dashboard' || path === '/admin/dashboard') return 'Command Overview';
-    if (path.includes('/admin/appeals')) return 'Appeals Management';
-    if (path.includes('/admin/officers')) return 'Officers & Authorities';
-    if (path.includes('/citizen/appeals')) return 'My Appeals';
-    if (path.includes('/citizen/feedback')) return 'Feedback History';
-    if (path.includes('/citizen/profile')) return 'Profile & Settings';
-    if (path.includes('/complaints/')) return 'Grievance Workspace';
-    if (path.includes('/notifications')) return 'Notifications & Alerts';
-    if (path.includes('/ai-monitoring')) return 'AI Verification & Monitoring';
-    if (path.includes('/citizen/dashboard')) return 'Citizen Portal';
-    if (path.includes('/panchayat')) return 'Panchayat Operations';
-    if (path.includes('/department')) return 'Department Queue';
-    if (path.includes('/submit')) return 'File Grievance';
-    if (path.includes('/track')) return 'Track Complaints';
-    if (path.includes('/ai-assistant')) return 'AI Assistant & Evidence';
-    if (path.includes('/research')) return 'Research Benchmark Lab';
-    if (path.includes('/knowledge-base')) return 'Knowledge Base Studio';
-    if (path.includes('/login')) return 'System Login';
-    if (path.includes('/register')) return 'Citizen Registration';
-    return 'Overview';
+    const tab = new URLSearchParams(location.search).get('tab');
+    if (path === '/' || path === '/dashboard' || path === '/admin/dashboard') {
+      return { group: 'Overview', title: 'Command Dashboard' };
+    }
+    if (path.includes('/admin/live-monitoring')) {
+      return { group: 'Overview', title: 'Live Monitoring' };
+    }
+    if (path.includes('/admin/reports')) {
+      return { group: 'Grievance Operations', title: 'Reports & Analytics' };
+    }
+    if (path.includes('/admin/settings')) {
+      return { group: 'Administration', title: 'Platform Settings' };
+    }
+    if (path.includes('/admin/appeals')) return { group: 'Grievance Operations', title: 'Appeals Management' };
+    if (path.includes('/admin/officers')) return { group: 'Administration', title: 'Users & Roles' };
+    if (path.includes('/citizen/appeals')) return { group: 'Citizen Portal', title: 'My Appeals' };
+    if (path.includes('/citizen/feedback')) return { group: 'Citizen Portal', title: 'Feedback History' };
+    if (path.includes('/citizen/profile')) return { group: 'Citizen Portal', title: 'Profile & Settings' };
+    if (path.includes('/complaints/')) return { group: 'Grievance Operations', title: 'Grievance Workspace' };
+    if (path.includes('/notifications')) return { group: 'Alerts', title: 'Notifications & Alerts' };
+    if (path.includes('/ai-monitoring')) {
+      if (tab === 'verification') return { group: 'AI Intelligence', title: 'AI Verification Center' };
+      if (tab === 'models') return { group: 'AI Intelligence', title: 'Model & RAG Management' };
+      if (tab === 'feedback') return { group: 'AI Intelligence', title: 'AI Feedback & Error Review' };
+      if (tab === 'audit') return { group: 'Administration', title: 'Audit Logs & Security' };
+      return { group: 'AI Intelligence', title: 'AI Verification & Telemetry' };
+    }
+    if (path.includes('/citizen/dashboard')) return { group: 'Citizen Portal', title: 'Citizen Portal' };
+    if (path.includes('/panchayat') || path.includes('/admin/complaints')) {
+      return { group: 'Grievance Operations', title: 'Complaint Management' };
+    }
+    if (path.includes('/department')) return { group: 'Grievance Operations', title: 'Departments & Escalations' };
+    if (path.includes('/submit')) return { group: 'Citizen Portal', title: 'File Grievance' };
+    if (path.includes('/track')) return { group: 'Grievance Operations', title: 'Track Grievance' };
+    if (path.includes('/ai-assistant')) return { group: 'AI Intelligence', title: 'AI Assistant & Evidence' };
+    if (path.includes('/research')) {
+      if (tab === 'experiments') return { group: 'Research & Evaluation', title: 'Experiments & Model Comparison' };
+      if (tab === 'dataset') return { group: 'Research & Evaluation', title: 'Evaluation Dataset' };
+      if (tab === 'reports') return { group: 'Research & Evaluation', title: 'Evaluation Reports' };
+      return { group: 'Research & Evaluation', title: 'Research Dashboard' };
+    }
+    if (path.includes('/knowledge-base')) return { group: 'AI Intelligence', title: 'Knowledge Base' };
+    if (path.includes('/login')) return { group: 'Auth', title: 'System Login' };
+    if (path.includes('/register')) return { group: 'Auth', title: 'Citizen Registration' };
+    return { group: 'Overview', title: 'Dashboard' };
   };
 
   const handleSearchSubmit = (e) => {
@@ -129,9 +154,10 @@ const Navbar = ({ sidebarCollapsed = false, onToggleSidebar, onOpenMobileSidebar
   // Authenticated executive / citizen shell topbar
   if (user) {
     const isCitizen = user.role === 'CITIZEN';
+    const pageMeta = getPageMeta();
     return (
-      <header className="sticky top-0 z-30 w-full min-h-[4rem] bg-white/85 dark:bg-[#080F24]/90 backdrop-blur-xl px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 gap-4 transition-colors">
-        {/* Left: Sidebar toggles + Page Title + Search Input */}
+      <header className="sticky top-0 z-30 w-full min-h-[4rem] bg-white/85 dark:bg-[#0F132C]/90 backdrop-blur-xl px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 gap-4 transition-colors">
+        {/* Left: Sidebar toggles + Breadcrumb + Page Title + Search Input */}
         <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
           {/* Mobile Drawer Trigger */}
           <button
@@ -156,19 +182,30 @@ const Navbar = ({ sidebarCollapsed = false, onToggleSidebar, onOpenMobileSidebar
             </button>
           )}
 
-          <div className="flex items-center gap-2.5 min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-              {getPageTitle()}
-            </h1>
-            <span
-              className={`hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                isCitizen
-                  ? 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30'
-                  : 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30'
-              }`}
-            >
-              {isCitizen ? 'Citizen Space' : 'Admin SaaS'}
-            </span>
+          <div className="min-w-0">
+            <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+              <Link to={isCitizen ? '/citizen/dashboard' : '/admin/dashboard'} className="hover:text-cyan-600 dark:hover:text-cyan-300 transition">
+                Portal
+              </Link>
+              <span>/</span>
+              <span>{pageMeta.group}</span>
+              <span>/</span>
+              <span className="text-indigo-700 dark:text-cyan-300 font-bold truncate">{pageMeta.title}</span>
+            </nav>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+                {pageMeta.title}
+              </h1>
+              <span
+                className={`hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                  isCitizen
+                    ? 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30'
+                    : 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30'
+                }`}
+              >
+                {isCitizen ? 'Citizen Space' : 'Admin SaaS'}
+              </span>
+            </div>
           </div>
 
           {/* Search Pill Input */}
@@ -244,10 +281,10 @@ const Navbar = ({ sidebarCollapsed = false, onToggleSidebar, onOpenMobileSidebar
           </Link>
 
           <Link
-            to={isCitizen ? '/citizen/profile' : '/admin/ai-monitoring'}
+            to={isCitizen ? '/citizen/profile' : '/admin/settings'}
             className="hidden sm:inline-flex p-2 rounded-xl text-slate-700 dark:text-slate-200 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition"
-            title="Settings"
-            aria-label="Settings and System Monitoring"
+            title="Platform Settings"
+            aria-label="Platform Settings"
           >
             <Settings className="w-5 h-5" />
           </Link>
