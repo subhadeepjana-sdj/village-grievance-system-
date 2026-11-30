@@ -1014,7 +1014,8 @@ def admin_update_complaint_status(
         action="STATUS_UPDATE",
         entity_type="complaint",
         entity_id=c.complaint_number,
-        actor=current_user,
+        actor_id=current_user.id,
+        actor_role=current_user.role.value,
         old_value=old_st,
         new_value=new_st,
         description=update_data.remarks or f"Status updated to {new_st}",
@@ -1110,7 +1111,8 @@ def admin_assign_complaint(
         action="ASSIGN",
         entity_type="complaint",
         entity_id=c.complaint_number,
-        actor=current_user,
+        actor_id=current_user.id,
+        actor_role=current_user.role.value,
         new_value=summary_note,
         description=f"Assigned {c.complaint_number}: {summary_note}",
     )
@@ -1170,7 +1172,8 @@ def add_admin_complaint_remark(
         action="REMARK",
         entity_type="complaint",
         entity_id=c.complaint_number,
-        actor=current_user,
+        actor_id=current_user.id,
+        actor_role=current_user.role.value,
         description=f"Added {rtype} on {c.complaint_number}",
     )
     if not payload.is_internal and c.user_id:
